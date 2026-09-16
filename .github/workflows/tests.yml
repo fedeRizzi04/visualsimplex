@@ -2,6 +2,9 @@ name: Tests
 
 on:
   push:
+    branches: [main]
+  pull_request:
+    branches: [main]
 
 permissions:
   contents: read
@@ -27,5 +30,25 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked --dev
 
+      # `shell: bash` gives the step pipefail: without it `tee` would swallow a failing
+      # pytest exit code and the job would go green on a red suite.
       - name: Run tests
-        run: uv run pytest
+        shell: bash
+        run: uv run pytest --cov --cov-report=term-missing | tee pytest-coverage.txt
+
+      # The report is written to the run's job summary, so no comment is posted anywhere;
+      # the action sets its outputs regardless.
+      - name: Build coverage report
+        id: coverage
+        if: always()
+        uses: MishaKav/pytest-coverage-comment@v1.12.2
+        with:
+          pytest-coverage-path: pytest-coverage.txt
+          hide-comment: true
+          remove-link-from-badge: true
+
+      - name: Publish coverage to job summary
+        if: always()
+        env:
+          COVERAGE_HTML: ${{ steps.coverage.outputs.coverageHtml }}
+        run: echo "$COVERAGE_HTML" >> "$GITHUB_STEP_SUMMARY"

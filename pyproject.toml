@@ -16,6 +16,7 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "pytest>=9.1.1",
+    "pytest-cov>=7.1.0",
     "pytest-mock>=3.15.1",
     "visualsimplex-bridge",
 ]
@@ -27,3 +28,11 @@ members = ["bridge"]
 
 [tool.uv.sources]
 visualsimplex-bridge = { workspace = true }
+
+# Coverage measures only the two application packages: the tests themselves and the web app's
+# build scripts are not part of what the suite is meant to exercise.
+[tool.coverage.run]
+source = ["src/visualsimplex", "bridge/src/visualsimplex_bridge"]
+
+[tool.coverage.report]
+exclude_also = ["if TYPE_CHECKING:"]
