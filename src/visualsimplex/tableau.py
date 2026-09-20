@@ -12,7 +12,7 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class TableauRow:
-    coefficients : tuple[Fraction]
+    coefficients : tuple[Fraction, ...]
     rhs : Fraction
     basic_var : Variable
 
@@ -35,12 +35,12 @@ class Tableau:
     def __init__(self, lp_problem : CanonicalFormLPProblem, objective_tableau_coeff : Fraction = Fraction(0)): 
         self._basic_vars : frozenset[Variable] = lp_problem.basic_vars 
         self._objective_tableau_coeff : Fraction = objective_tableau_coeff 
-        self._variables : tuple[Variable] = tuple(sorted(lp_problem.basic_vars | lp_problem.non_basic_vars))
+        self._variables : tuple[Variable, ...] = tuple(sorted(lp_problem.basic_vars | lp_problem.non_basic_vars))
 
         obj_expr = lp_problem.problem.objective.expr
-        self._reduced_cost_coefficients : tuple[Fraction] = tuple(self._build_reduced_costs_coefficients(obj_expr))
+        self._reduced_cost_coefficients : tuple[Fraction, ...] = tuple(self._build_reduced_costs_coefficients(obj_expr))
         constraints = iter(lp_problem.problem)
-        self._rows : tuple[TableauRow] = tuple(self._build_tableau_rows(constraints))
+        self._rows : tuple[TableauRow, ...] = tuple(self._build_tableau_rows(constraints))
 
     def _build_reduced_costs_coefficients(self, objective_expr : Expression) -> Iterator[Fraction]:
         return (objective_expr.coefficient_of(var) for var in self._variables)
@@ -50,7 +50,7 @@ class Tableau:
         for c in constraints: 
             expr : Expression = c.expr
             rhs : Fraction = c.rhs
-            coefficients : tuple[Fraction] = tuple(expr.coefficient_of(v) for v in self._variables)
+            coefficients : tuple[Fraction, ...] = tuple(expr.coefficient_of(v) for v in self._variables)
             basic_var : Variable = get_basic_var(expr, self._basic_vars)
             rows.append(TableauRow(coefficients, rhs, basic_var))
         return tuple(rows)

@@ -102,7 +102,7 @@ class BalinskiGomoryInitializer(InitializationStrategy):
                 break
         return current
 
-    def _entering_candidates(self, tableau : Tableau, coefficients : tuple[Fraction]) -> tuple[EnteringCandidate, ...]:
+    def _entering_candidates(self, tableau : Tableau, coefficients : tuple[Fraction, ...]) -> tuple[EnteringCandidate, ...]:
         '''Return the candidates the entering rule chooses among: the variables whose coefficient in the violated row is negative.'''
         return tuple(EnteringCandidate(var, coefficient) for var, coefficient in zip(tableau.variables, coefficients) if coefficient < 0)
 
