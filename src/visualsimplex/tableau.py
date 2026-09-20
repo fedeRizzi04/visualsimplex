@@ -4,17 +4,47 @@ from visualsimplex.value_objects import Variable, Expression, Constraint
 from visualsimplex.lp_problem import CanonicalFormLPProblem
 from typing import TYPE_CHECKING
 from fractions import Fraction
-from dataclasses import dataclass
 from visualsimplex.rules import EnteringCandidate, EnteringVariableRule, LeavingCandidate, LeavingVariableRule
 from visualsimplex.utils import get_basic_var, tableau_to_canonical_form_problem, update_row_coeffs_after_pivot
 if TYPE_CHECKING:
     from visualsimplex.initialization import InitializationResult, InitializationStrategy
 
-@dataclass(frozen=True)
 class TableauRow:
-    coefficients : tuple[Fraction, ...]
-    rhs : Fraction
-    basic_var : Variable
+    '''One constraint row of a tableau: its coefficients in the tableau variable order, its right-hand side and the
+    basic variable that row resolves.
+
+    The coefficients argument is read once when the row is built, so whatever a caller does afterwards with what it
+    passed cannot reach the row, and the property returns a read-only sequence that can be iterated more than once.
+    Equality is structural: two rows are equal when their coefficients, right-hand side and basic variable are.
+    '''
+
+    def __init__(self, coefficients : Iterable[Fraction], rhs : Fraction, basic_var : Variable):
+        self._coefficients : tuple[Fraction, ...] = tuple(coefficients)
+        self._rhs = rhs
+        self._basic_var = basic_var
+
+    @property
+    def coefficients(self) -> Sequence[Fraction]:
+        return self._coefficients
+
+    @property
+    def rhs(self) -> Fraction:
+        return self._rhs
+
+    @property
+    def basic_var(self) -> Variable:
+        return self._basic_var
+
+    def __eq__(self, other : object) -> bool:
+        if not isinstance(other, TableauRow):
+            return NotImplemented
+        return (self._coefficients, self._rhs, self._basic_var) == (other._coefficients, other._rhs, other._basic_var)
+
+    def __hash__(self) -> int:
+        return hash((self._coefficients, self._rhs, self._basic_var))
+
+    def __repr__(self) -> str:
+        return f"TableauRow({self._coefficients!r}, {self._rhs!r}, {self._basic_var!r})"
 
     def __str__(self) -> str:
         return self.format(len(str(self.rhs)), tuple(len(str(coefficient)) for coefficient in self.coefficients))
@@ -33,7 +63,7 @@ class Tableau:
     # The same must be true even for constraint tuples
 
     def __init__(self, lp_problem : CanonicalFormLPProblem, objective_tableau_coeff : Fraction = Fraction(0)): 
-        self._basic_vars : frozenset[Variable] = lp_problem.basic_vars 
+        self._basic_vars : frozenset[Variable] = frozenset(lp_problem.basic_vars)
         self._objective_tableau_coeff : Fraction = objective_tableau_coeff 
         self._variables : tuple[Variable, ...] = tuple(sorted(lp_problem.basic_vars | lp_problem.non_basic_vars))
 
@@ -115,7 +145,7 @@ class Tableau:
     def is_optimal_basis(self) -> bool:
         return self.is_feasible_basis() and all(c >= Fraction(0) for c in self._reduced_cost_coefficients)
 
-    def _require_feasible_basis(self) -> None:
+    def _require_feasible_basis(self):
         if not self.is_feasible_basis():
             raise ValueError('primal-simplex rules require a feasible basis')
 

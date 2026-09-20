@@ -1,6 +1,5 @@
 from __future__ import annotations
-from collections.abc import Iterable, Iterator
-from dataclasses import dataclass, field
+from collections.abc import Iterable, Iterator, Set
 from fractions import Fraction
 from visualsimplex.value_objects import Constraint, ConstraintSense, Expression, Objective, OptimizationSense, Term, VarDomain, Variable, VarKind
 from visualsimplex.utils import problem_variables
@@ -17,36 +16,55 @@ ConstraintRow = tuple[Iterable[CoefficientType], ConstraintSense | str, Coeffici
 A plain tuple such as ((1, 1), "<=", 4) is enough; there is no type to construct.'''
 
 
-@dataclass(frozen=True)
 class CanonicalFormLPProblem:
-    problem : LPProblem # guaranteed that all variables are compatible with all the others
-    basic_vars : frozenset[Variable] = field(default_factory=frozenset)
-    non_basic_vars : frozenset[Variable] = field(default_factory=frozenset)
+    '''A canonical-form LP problem together with the basis that splits its variables.
 
-    def __post_init__(self) -> None:
-        objective = self.problem.objective
-        constraints = tuple(self.problem)
+    The two variable arguments are read once when the problem is built, so a caller cannot alter the basis after
+    the invariants below have been checked against it. Both properties return a read-only set.
+    '''
+
+    def __init__(self, problem : LPProblem, basic_vars : Iterable[Variable] = (), non_basic_vars : Iterable[Variable] = ()):
+        self._problem = problem # guaranteed that all variables are compatible with all the others
+        self._basic_vars : frozenset[Variable] = frozenset(basic_vars)
+        self._non_basic_vars : frozenset[Variable] = frozenset(non_basic_vars)
+        self._validate()
+
+    @property
+    def problem(self) -> LPProblem:
+        return self._problem
+
+    @property
+    def basic_vars(self) -> Set[Variable]:
+        return self._basic_vars
+
+    @property
+    def non_basic_vars(self) -> Set[Variable]:
+        return self._non_basic_vars
+
+    def _validate(self):
+        objective = self._problem.objective
+        constraints = tuple(self._problem)
         n_constraints = len(constraints)
-        variables = self.basic_vars | self.non_basic_vars
+        variables = self._basic_vars | self._non_basic_vars
         problem_vars = frozenset(problem_variables(objective, constraints))
 
         if objective.opt_sense is not OptimizationSense.MINIMIZE:
             raise ValueError("a canonical-form problem must minimize its objective")
-        if variables != problem_vars or not self.basic_vars.isdisjoint(self.non_basic_vars):
+        if variables != problem_vars or not self._basic_vars.isdisjoint(self._non_basic_vars):
             raise ValueError("basic and non-basic variables must partition the problem variables")
         if any(variable.domain is not VarDomain.NON_NEGATIVE for variable in variables):
             raise ValueError("all variables in a canonical-form problem must be non-negative")
-        if len(self.basic_vars) != n_constraints:
+        if len(self._basic_vars) != n_constraints:
             raise ValueError("the number of basic variables must equal the number of constraints")
         if sum(var.kind is VarKind.SLACK for var in variables) != n_constraints:
             raise ValueError("a canonical-form problem must have one slack variable per constraint")
         
         rows = tuple({term.var: term.coeff for term in constraint.expr} for constraint in constraints)
-        basic_columns = {tuple(row.get(var, 0) for row in rows) for var in self.basic_vars}
+        basic_columns = {tuple(row.get(var, 0) for row in rows) for var in self._basic_vars}
         identity_columns = {tuple(int(row == column) for row in range(n_constraints)) for column in range(n_constraints)}
         if basic_columns != identity_columns:
             raise ValueError("basic-variable columns must form the identity matrix")
-        if not self.basic_vars.isdisjoint(term.var for term in objective.expr):
+        if not self._basic_vars.isdisjoint(term.var for term in objective.expr):
             raise ValueError("basic variables must not appear in the objective expression")
 
 

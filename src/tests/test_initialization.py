@@ -142,9 +142,9 @@ def test_initialization_steps_record_the_candidates_taken_from_the_violated_row(
 
     step = tuple(tableau.initialize(BalinskiGomoryInitializer()))[0]
 
-    assert step.entering_candidates == (EnteringCandidate(x1, Fraction(-1)), EnteringCandidate(x2, Fraction(-1)))
+    assert tuple(step.entering_candidates) == (EnteringCandidate(x1, Fraction(-1)), EnteringCandidate(x2, Fraction(-1)))
     assert step.entering == x1
-    assert step.leaving_candidates == (LeavingCandidate(s1, Fraction(1), Fraction(2)),)
+    assert tuple(step.leaving_candidates) == (LeavingCandidate(s1, Fraction(1), Fraction(2)),)
     assert step.leaving == s1
 
 
@@ -163,8 +163,8 @@ def test_initialization_records_the_pivot_on_the_violated_row_itself_as_its_only
 
     step = tuple(tableau.initialize(BalinskiGomoryInitializer()))[0]
 
-    assert step.entering_candidates == (EnteringCandidate(x, Fraction(-1)),)
-    assert step.leaving_candidates == (LeavingCandidate(s2, Fraction(-1), Fraction(-4)),)
+    assert tuple(step.entering_candidates) == (EnteringCandidate(x, Fraction(-1)),)
+    assert tuple(step.leaving_candidates) == (LeavingCandidate(s2, Fraction(-1), Fraction(-4)),)
     assert step.leaving == s2
 
 

@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from enum import Enum
 from fractions import Fraction
@@ -14,33 +14,56 @@ class InitializationStatus(Enum):
     INFEASIBLE = 'infeasible'
 
 
-@dataclass(frozen=True)
 class InitializationPivotStep(PivotStep):
-    violated_row_basic_var : Variable # basic variable used to identify the violated row being repaired
+
+    def __init__(self, before : Tableau, entering_candidates : Iterable[EnteringCandidate], entering : Variable, leaving_candidates : Iterable[LeavingCandidate], leaving : Variable, pivot : Fraction, after : Tableau, violated_row_basic_var : Variable):
+        super().__init__(before, entering_candidates, entering, leaving_candidates, leaving, pivot, after)
+        self._violated_row_basic_var = violated_row_basic_var # basic variable used to identify the violated row being repaired
+
+    @property
+    def violated_row_basic_var(self) -> Variable:
+        return self._violated_row_basic_var
 
     @property
     def description(self) -> str:
         return 'initialization pivot step'
 
 
-@dataclass(frozen=True)
 class InitializationResult:
-    '''Result of an initialization strategy, including every pivot and its mathematical outcome.'''
+    '''Result of an initialization strategy, including every pivot and its mathematical outcome.
 
-    initial_tableau : Tableau
-    steps : tuple[InitializationPivotStep, ...]
-    status : InitializationStatus
-    termination_reason : str
+    The steps argument is read once when the result is built, so whatever a caller does afterwards with what it
+    passed cannot reach the result. The property returns a read-only sequence that can be iterated more than once.
+    '''
 
-    def __post_init__(self) -> None:
-        object.__setattr__(self, 'steps', tuple(self.steps))
+    def __init__(self, initial_tableau : Tableau, steps : Iterable[InitializationPivotStep], status : InitializationStatus, termination_reason : str):
+        self._initial_tableau = initial_tableau
+        self._steps : tuple[InitializationPivotStep, ...] = tuple(steps)
+        self._status = status
+        self._termination_reason = termination_reason
+
+    @property
+    def initial_tableau(self) -> Tableau:
+        return self._initial_tableau
+
+    @property
+    def steps(self) -> Sequence[InitializationPivotStep]:
+        return self._steps
+
+    @property
+    def status(self) -> InitializationStatus:
+        return self._status
+
+    @property
+    def termination_reason(self) -> str:
+        return self._termination_reason
 
     @property
     def final_tableau(self) -> Tableau:
-        return self.steps[-1].after if self.steps else self.initial_tableau
+        return self._steps[-1].after if self._steps else self._initial_tableau
 
     def __iter__(self) -> Iterator[InitializationPivotStep]:
-        return iter(self.steps)
+        return iter(self._steps)
 
 
 class InitializationStrategy(ABC):
@@ -102,7 +125,7 @@ class BalinskiGomoryInitializer(InitializationStrategy):
                 break
         return current
 
-    def _entering_candidates(self, tableau : Tableau, coefficients : tuple[Fraction, ...]) -> tuple[EnteringCandidate, ...]:
+    def _entering_candidates(self, tableau : Tableau, coefficients : Sequence[Fraction]) -> tuple[EnteringCandidate, ...]:
         '''Return the candidates the entering rule chooses among: the variables whose coefficient in the violated row is negative.'''
         return tuple(EnteringCandidate(var, coefficient) for var, coefficient in zip(tableau.variables, coefficients) if coefficient < 0)
 

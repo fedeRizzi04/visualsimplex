@@ -84,8 +84,8 @@ def test_perform_pivot_records_no_candidates_when_no_rule_selected_the_pivot():
 
     step = SimplexAlgorithm().perform_pivot(tableau, x, leaving)
 
-    assert step.entering_candidates == ()
-    assert step.leaving_candidates == ()
+    assert tuple(step.entering_candidates) == ()
+    assert tuple(step.leaving_candidates) == ()
 
 
 def test_simplex_report_contains_initialization_steps_before_optimization_steps():
