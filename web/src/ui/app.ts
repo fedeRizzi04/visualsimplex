@@ -13,11 +13,12 @@ type View =
 
 const DEFAULT_PROBLEM: ProblemSpec = {
   sense: 'max',
-  variables: ['x1', 'x2'],
-  objective: ['3', '2'],
+  variables: ['x1', 'x2', 'x3'],
+  objective: ['3', '2', '5'],
   constraints: [
-    { coefficients: ['1', '1'], sense: '<=', rhs: '4' },
-    { coefficients: ['1', '3'], sense: '<=', rhs: '6' },
+    { coefficients: ['5', '4', '1'], sense: '<=', rhs: '6' },
+    { coefficients: ['3', '0', '2'], sense: '<=', rhs: '8' },
+    { coefficients: ['4', '4', '2'], sense: '>=', rhs: '5' },
   ],
   entering_rule: 'bland',
   leaving_rule: 'minimum_ratio',
