@@ -33,6 +33,11 @@ jobs:
         with:
           enable-cache: true
 
+      - name: Run tests
+        run: |
+          uv sync --locked --dev
+          uv run pytest
+
       - name: Set up Node
         uses: actions/setup-node@v6
         with:
