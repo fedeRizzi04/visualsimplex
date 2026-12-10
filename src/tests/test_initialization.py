@@ -23,24 +23,26 @@ def make_tableau(variables, basic_variables, reduced_costs, rows):
     return tableau
 
 
-def test_tableau_initialize_rejects_an_already_feasible_basis(mocker):
+def test_strategy_run_rejects_an_already_feasible_basis(mocker):
     x, s = var("x"), var("s", VarKind.SLACK)
     tableau = make_tableau((x, s), (s,), (0, 0), (TableauRow((Fraction(1), Fraction(1)), Fraction(1), s),))
-    strategy = mocker.Mock()
+    strategy = BalinskiGomoryInitializer()
+    initialize = mocker.patch.object(BalinskiGomoryInitializer, "initialize")
 
     with pytest.raises(ValueError, match="already feasible"):
-        tableau.initialize(strategy)
-    strategy.run.assert_not_called()
+        strategy.run(tableau)
+    initialize.assert_not_called()
 
 
-def test_tableau_initialize_returns_the_result_produced_by_the_strategy(mocker):
+def test_strategy_run_returns_the_result_produced_by_initialize(mocker):
     x, s = var("x"), var("s", VarKind.SLACK)
     tableau = make_tableau((x, s), (s,), (0, 0), (TableauRow((Fraction(1), Fraction(1)), Fraction(-1), s),))
     expected_result = mocker.sentinel.initialization_result
-    strategy = mocker.Mock()
-    strategy.run.return_value = expected_result
+    strategy = BalinskiGomoryInitializer()
+    initialize = mocker.patch.object(BalinskiGomoryInitializer, "initialize", return_value=expected_result)
 
-    assert tableau.initialize(strategy) is expected_result
+    assert strategy.run(tableau) is expected_result
+    initialize.assert_called_once_with(tableau)
 
 
 def test_balinski_gomory_initializer_configuration_is_immutable():
@@ -65,7 +67,7 @@ def test_balinski_gomory_optimizes_a_violated_constraint_until_it_becomes_feasib
     )
     strategy = BalinskiGomoryInitializer()
 
-    initialization = tableau.initialize(strategy)
+    initialization = strategy.run(tableau)
     steps = tuple(initialization)
     result = initialization.final_tableau
 
@@ -91,7 +93,7 @@ def test_balinski_gomory_uses_a_negative_pivot_when_the_auxiliary_problem_is_unb
     )
     strategy = BalinskiGomoryInitializer()
 
-    initialization = tableau.initialize(strategy)
+    initialization = strategy.run(tableau)
     steps = tuple(initialization)
     result = initialization.final_tableau
 
@@ -118,7 +120,7 @@ def test_balinski_gomory_stops_optimizing_a_constraint_as_soon_as_its_rhs_is_non
     )
     strategy = BalinskiGomoryInitializer()
 
-    initialization = tableau.initialize(strategy)
+    initialization = strategy.run(tableau)
     steps = tuple(initialization)
     result = initialization.final_tableau
 
@@ -140,7 +142,7 @@ def test_initialization_steps_record_the_candidates_taken_from_the_violated_row(
         ),
     )
 
-    step = tuple(tableau.initialize(BalinskiGomoryInitializer()))[0]
+    step = tuple(BalinskiGomoryInitializer().run(tableau))[0]
 
     assert tuple(step.entering_candidates) == (EnteringCandidate(x1, Fraction(-1)), EnteringCandidate(x2, Fraction(-1)))
     assert step.entering == x1
@@ -161,7 +163,7 @@ def test_initialization_records_the_pivot_on_the_violated_row_itself_as_its_only
         ),
     )
 
-    step = tuple(tableau.initialize(BalinskiGomoryInitializer()))[0]
+    step = tuple(BalinskiGomoryInitializer().run(tableau))[0]
 
     assert tuple(step.entering_candidates) == (EnteringCandidate(x, Fraction(-1)),)
     assert tuple(step.leaving_candidates) == (LeavingCandidate(s2, Fraction(-1), Fraction(-4)),)
@@ -173,7 +175,7 @@ def test_balinski_gomory_detects_an_infeasible_problem():
     tableau = make_tableau((x, s), (s,), (0, 0), (TableauRow((Fraction(1), Fraction(1)), Fraction(-1), s),))
     strategy = BalinskiGomoryInitializer()
 
-    initialization = tableau.initialize(strategy)
+    initialization = strategy.run(tableau)
 
     assert initialization.status is InitializationStatus.INFEASIBLE
     assert tuple(initialization) == ()
@@ -199,7 +201,7 @@ def test_balinski_gomory_delegates_the_order_of_violated_constraints_to_the_give
 
     strategy = BalinskiGomoryInitializer(violated_constraint_rule=choose_last)
 
-    initialization = tableau.initialize(strategy)
+    initialization = strategy.run(tableau)
     steps = tuple(initialization)
     result = initialization.final_tableau
 

@@ -1,14 +1,10 @@
 from __future__ import annotations
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence, Set
 from dataclasses import dataclass
-from visualsimplex.value_objects import Variable, Expression, Constraint
-from visualsimplex.lp_problem import CanonicalFormLPProblem
-from typing import TYPE_CHECKING
+from visualsimplex.value_objects import Constraint, ConstraintSense, Expression, Objective, OptimizationSense, Term, Variable
+from visualsimplex.lp_problem import CanonicalFormLPProblem, LPProblem
 from fractions import Fraction
 from visualsimplex.rules import EnteringCandidate, EnteringVariableRule, LeavingCandidate, LeavingVariableRule
-from visualsimplex.utils import get_basic_var, tableau_to_canonical_form_problem, update_row_coeffs_after_pivot
-if TYPE_CHECKING:
-    from visualsimplex.initialization import InitializationResult, InitializationStrategy
 
 @dataclass(frozen=True)
 class TableauRow:
@@ -29,6 +25,65 @@ class TableauRow:
     def format(self, rhs_width : int, coefficient_widths : tuple[int, ...]) -> str:
         coefficients = "  ".join(f"{coefficient!s:>{width}}" for coefficient, width in zip(self.coefficients, coefficient_widths))
         return f"{self.rhs!s:>{rhs_width}} | {coefficients}"
+
+
+def _get_basic_var(expr : Expression, basic_vars : Set[Variable]) -> Variable: 
+    '''given an Expression instance (related to a constraint) and a set of basic vars in a canonical form of a problem 
+       (that comprises the constraint having the expression as a parameter, 
+        this function returns the basic var (if exists) in the expression'''
+    
+    basic_vars_in_expr = {t.var for t in expr if t.var in basic_vars and t.coeff == Fraction(1)}
+    if len(basic_vars_in_expr) == 0:
+        raise ValueError(f'The expression {expr}, given this set of basic vars: {basic_vars}, does not have a basic var with unitary coefficient')
+    if len(basic_vars_in_expr) > 1:
+        raise ValueError(f'an expression must have only one basic variable with unitary coefficient. \
+                           The expression {expr}, given this set of basic vars: {basic_vars}, does not satisfy the previous constraint')
+    return next(iter(basic_vars_in_expr))
+
+
+def _update_row_coeffs_after_pivot(row_coeffs : Iterable[Fraction], normalized_pivot_row_coeffs : Iterable[Fraction], non_pivot_row_pivot_column_coeff : Fraction) -> Iterator[Fraction]:
+    '''Updates the coefficients of a non-pivot tableau row during a simplex pivot step.
+
+    Given a row R, a normalized pivot row P and the coefficient a of R in the pivot column,
+    this function returns the coefficients of R' = R - aP. Because P has coefficient 1 in
+    the pivot column, the same coefficient in R' is a - a * 1 = 0.
+
+    Args:
+        row_coeffs: coefficients of the non-pivot row R that must be transformed.
+        normalized_pivot_row_coeffs: coefficients of the normalized pivot row P.
+        non_pivot_row_pivot_column_coeff: coefficient a of R in the pivot column.
+
+    Example:
+        If R = (2, 3, 1), P = (1, 1/2, 0) and a = 2, then
+        R' = R - aP = (2, 3, 1) - 2(1, 1/2, 0) = (0, 2, 1).
+    '''
+    return (row_coefficient - non_pivot_row_pivot_column_coeff * pivot_row_coefficient
+            for row_coefficient, pivot_row_coefficient in zip(row_coeffs, normalized_pivot_row_coeffs))
+
+
+def _tableau_to_canonical_form_problem(variables : Iterable[Variable], reduced_cost_coeffs : Iterable[Fraction], rows : Iterable[TableauRow]) -> CanonicalFormLPProblem:
+    '''builds the canonical-form LP problem represented by tableau variables, reduced costs and rows'''
+    variables = tuple(variables)
+    reduced_cost_coeffs = tuple(reduced_cost_coeffs)
+    rows = tuple(rows)
+    basic_vars = frozenset(row.basic_var for row in rows)
+    non_basic_vars = frozenset(variables) - basic_vars
+
+    objective_terms : list[Term] = []
+    for var, coefficient in zip(variables, reduced_cost_coeffs):
+        if var in non_basic_vars:
+            objective_terms.append(Term(var, coefficient))
+    objective = Objective(Expression(objective_terms), OptimizationSense.MINIMIZE)
+
+    constraints : list[Constraint] = []
+    for row in rows:
+        terms = []
+        for var, coefficient in zip(variables, row.coefficients):
+            terms.append(Term(var, coefficient))
+        constraints.append(Constraint(Expression(terms), row.rhs, ConstraintSense.EQ))
+
+    return CanonicalFormLPProblem(LPProblem(objective, constraints), basic_vars, non_basic_vars)
+
 
 class Tableau:
 
@@ -58,7 +113,7 @@ class Tableau:
             expr : Expression = c.expr
             rhs : Fraction = c.rhs
             coefficients : tuple[Fraction, ...] = tuple(expr.coefficient_of(v) for v in self._variables)
-            basic_var : Variable = get_basic_var(expr, self._basic_vars)
+            basic_var : Variable = _get_basic_var(expr, self._basic_vars)
             rows.append(TableauRow(coefficients, rhs, basic_var))
         return tuple(rows)
 
@@ -236,23 +291,17 @@ class Tableau:
                 new_rows.append(new_pivot_row)
             else:
                 factor = row.coefficients[entering_index]
-                new_coefficients = tuple(update_row_coeffs_after_pivot(row.coefficients, normalized_coefficients, factor))
+                new_coefficients = tuple(_update_row_coeffs_after_pivot(row.coefficients, normalized_coefficients, factor))
                 new_rows.append(TableauRow(new_coefficients, row.rhs - factor * normalized_rhs, row.basic_var))
 
         objective_factor = self._reduced_cost_coefficients[entering_index]
-        new_objective_coefficients = tuple(update_row_coeffs_after_pivot(self._reduced_cost_coefficients, normalized_coefficients, objective_factor))
+        new_objective_coefficients = tuple(_update_row_coeffs_after_pivot(self._reduced_cost_coefficients, normalized_coefficients, objective_factor))
         new_objective_tableau_coeff = self._objective_tableau_coeff - objective_factor * normalized_rhs
-        problem = tableau_to_canonical_form_problem(self._variables, new_objective_coefficients, new_rows)
+        problem = _tableau_to_canonical_form_problem(self._variables, new_objective_coefficients, new_rows)
         return Tableau(problem, new_objective_tableau_coeff)
 
     def to_canonical_form_problem(self) -> CanonicalFormLPProblem:
-        return tableau_to_canonical_form_problem(self._variables, self._reduced_cost_coefficients, self._rows)
-
-    def initialize(self, strategy : InitializationStrategy) -> InitializationResult:
-        '''Return the result produced by an initialization strategy for this infeasible tableau.'''
-        if self.is_feasible_basis():
-            raise ValueError('cannot initialize a tableau whose basis is already feasible')
-        return strategy.run(self)
+        return _tableau_to_canonical_form_problem(self._variables, self._reduced_cost_coefficients, self._rows)
 
     def __str__(self) -> str:
         objective_coefficient = self.objective_tableau_value

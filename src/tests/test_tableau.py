@@ -5,7 +5,7 @@ import pytest
 from visualsimplex import Constraint, ConstraintSense, Expression, LPProblem, Objective, OptimizationSense, Term, VarKind, Variable
 from visualsimplex.lp_problem import CanonicalFormLPProblem
 from visualsimplex.rules import EnteringCandidate, LeavingCandidate, bland_rule, dantzig_rule, minimum_ratio_rule
-from visualsimplex.tableau import Tableau, TableauRow, get_basic_var
+from visualsimplex.tableau import Tableau, TableauRow, _get_basic_var
 
 
 def var(symbol, kind=VarKind.ORIGINAL):
@@ -16,7 +16,7 @@ def test_get_basic_var_returns_the_variable_and_not_its_term():
     x, s = var("x"), var("s", VarKind.SLACK)
     expression = Expression((Term(x, Fraction(2)), Term(s, Fraction(1))))
 
-    assert get_basic_var(expression, frozenset((s,))) == s
+    assert _get_basic_var(expression, frozenset((s,))) == s
 
 
 @pytest.mark.parametrize(
@@ -28,7 +28,7 @@ def test_get_basic_var_returns_the_variable_and_not_its_term():
 )
 def test_get_basic_var_rejects_missing_or_ambiguous_basic_variables(expression, basic_vars):
     with pytest.raises(ValueError):
-        get_basic_var(expression, basic_vars)
+        _get_basic_var(expression, basic_vars)
 
 
 def test_tableau_builds_coefficients_from_mocked_problem_dependencies(mocker):

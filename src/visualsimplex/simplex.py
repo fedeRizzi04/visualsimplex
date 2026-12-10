@@ -93,7 +93,7 @@ class SimplexAlgorithm:
         initialization_steps : Sequence[InitializationPivotStep] = ()
 
         if not current.is_feasible_basis():
-            initialization = current.initialize(self._initialization_strategy)
+            initialization = self._initialization_strategy.run(current)
             initialization_steps = initialization.steps
             if initialization.status is not InitializationStatus.FEASIBLE:
                 status = SimplexStatus(initialization.status.value) # INFEASIBLE and CYCLING have the same value in both enums

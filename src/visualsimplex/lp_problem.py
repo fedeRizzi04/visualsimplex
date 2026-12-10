@@ -2,7 +2,12 @@ from __future__ import annotations
 from collections.abc import Iterable, Iterator, Set
 from fractions import Fraction
 from visualsimplex.value_objects import Constraint, ConstraintSense, Expression, Objective, OptimizationSense, Term, VarDomain, Variable, VarKind
-from visualsimplex.utils import problem_variables
+
+
+def _problem_variables(objective : Objective, constraints : Iterable[Constraint]) -> Iterator[Variable]:
+    '''returns all variables in a problem (Variable instances)'''
+    return (term.var for expression in (objective.expr, *(constraint.expr for constraint in constraints)) for term in expression)
+
 
 CoefficientType = int | float | Fraction
 '''Numeric type accepted wherever LPProblemBuilder/LPProblem.from_coefficients expect a raw coefficient or right-hand side.
@@ -46,7 +51,7 @@ class CanonicalFormLPProblem:
         constraints = tuple(self._problem)
         n_constraints = len(constraints)
         variables = self._basic_vars | self._non_basic_vars
-        problem_vars = frozenset(problem_variables(objective, constraints))
+        problem_vars = frozenset(_problem_variables(objective, constraints))
 
         if objective.opt_sense is not OptimizationSense.MINIMIZE:
             raise ValueError("a canonical-form problem must minimize its objective")
@@ -72,7 +77,7 @@ class LPProblem:
 
     def __init__(self, objective : Objective, constraints : Iterable[Constraint]):
         constraints = tuple(constraints)
-        variables = tuple(problem_variables(objective, constraints))
+        variables = tuple(_problem_variables(objective, constraints))
         for i, variable in enumerate(variables):
             if any(not variable.is_compatible_with(other) for other in variables[i + 1:]):
                 raise ValueError(f"incompatible variables with symbol {variable.symbol!r}")
@@ -147,7 +152,7 @@ class LPProblem:
         return CanonicalFormLPProblem(standard_form_problem, basic_variables, non_basic_variables)
 
     def get_variables(self) -> Iterator[Variable]:
-        return problem_variables(self._objective, self._constraints)
+        return _problem_variables(self._objective, self._constraints)
 
     @property
     def objective(self) -> Objective:
