@@ -45,6 +45,11 @@ def test_solve_accepts_exact_rationals_written_as_text():
     assert '1/3' in report['problem']
 
 
+def test_solve_rejects_a_rational_with_a_zero_denominator():
+    with pytest.raises(ValueError, match='divides by zero'):
+        solve(spec(objective=['1/0', 2]))
+
+
 def test_solve_keeps_decimal_coefficients_exact():
     report = solve(spec(objective=[0.1, 2]))
 

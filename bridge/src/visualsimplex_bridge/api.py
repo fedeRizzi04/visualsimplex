@@ -104,5 +104,8 @@ def _to_fraction(value : Any) -> Fraction:
     if isinstance(value, float):
         return Fraction(str(value))
     if isinstance(value, (int, str)):
-        return Fraction(value)
+        try:
+            return Fraction(value)
+        except ZeroDivisionError as error:
+            raise ValueError(f'{value!r} divides by zero') from error
     raise ValueError(f'{value!r} is not a valid coefficient')

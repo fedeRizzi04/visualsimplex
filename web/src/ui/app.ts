@@ -64,8 +64,13 @@ export function mountApp(host: HTMLElement, engine: SimplexEngine): void {
     rules: engine.rules,
     initial: defaultProblemFor(engine.rules),
     onSolve: (spec) => {
-      const outcome = engine.solve(spec)
-      show(outcome.ok ? { kind: 'solved', report: outcome.report, cursor: 0 } : { kind: 'failed', error: outcome.error })
+      try {
+        const outcome = engine.solve(spec)
+        show(outcome.ok ? { kind: 'solved', report: outcome.report, cursor: 0 } : { kind: 'failed', error: outcome.error })
+      } catch (error) {
+        // The bridge reports rejected problems as data, so reaching here means an unexpected bug: still tell the student.
+        show({ kind: 'failed', error: `Unexpected error: ${error instanceof Error ? error.message : String(error)}` })
+      }
     },
   })
 
