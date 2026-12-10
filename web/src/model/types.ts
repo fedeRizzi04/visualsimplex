@@ -79,7 +79,7 @@ export interface Step {
   text: string
 }
 
-export type Status = 'optimal' | 'unbounded' | 'infeasible'
+export type Status = 'optimal' | 'unbounded' | 'infeasible' | 'cycling'
 
 export interface Report {
   problem: string

@@ -1,7 +1,7 @@
 from collections.abc import Iterable, Iterator, Sequence
 from enum import Enum
 from itertools import chain
-from visualsimplex.initialization import BalinskiGomoryInitializer, InitializationPivotStep, InitializationStatus, InitializationStrategy
+from visualsimplex.initialization import BalinskiGomoryInitializer, InitializationPivotStep, InitializationStatus, InitializationStrategy, basis_by_row, cycling_reason
 from visualsimplex.lp_problem import CanonicalFormLPProblem, LPProblem
 from visualsimplex.rules import EnteringCandidate, EnteringVariableRule, LeavingCandidate, LeavingVariableRule, bland_rule, minimum_ratio_rule
 from visualsimplex.steps import PivotStep
@@ -15,6 +15,7 @@ class SimplexStatus(Enum):
     OPTIMAL = 'optimal'
     UNBOUNDED = 'unbounded'
     INFEASIBLE = 'infeasible'
+    CYCLING = 'cycling'
 
 
 class SimplexPivotStep(PivotStep):
@@ -124,11 +125,13 @@ class SimplexAlgorithm:
         if not current.is_feasible_basis():
             initialization = current.initialize(self._initialization_strategy)
             initialization_steps = initialization.steps
-            if initialization.status is InitializationStatus.INFEASIBLE:
-                return SimplexReport(problem, canonical_problem, initial_tableau, initialization_steps, (), SimplexStatus.INFEASIBLE, initialization.termination_reason)
+            if initialization.status is not InitializationStatus.FEASIBLE:
+                status = SimplexStatus(initialization.status.value) # INFEASIBLE and CYCLING have the same value in both enums
+                return SimplexReport(problem, canonical_problem, initial_tableau, initialization_steps, (), status, initialization.termination_reason)
             current = initialization.final_tableau
 
         optimization_steps : list[SimplexPivotStep] = []
+        visited_bases = {basis_by_row(current)}
         while not current.is_optimal_basis():
             unbounded_directions = current.unbounded_directions()
             if unbounded_directions:
@@ -140,6 +143,10 @@ class SimplexAlgorithm:
             step = self.perform_pivot(current, entering, leaving.var, entering_candidates=entering_candidates, leaving_candidates=leaving_candidates)
             optimization_steps.append(step)
             current = step.after
+            basis = basis_by_row(current)
+            if basis in visited_bases:
+                return SimplexReport(problem, canonical_problem, initial_tableau, initialization_steps, optimization_steps, SimplexStatus.CYCLING, cycling_reason(current))
+            visited_bases.add(basis)
 
         return SimplexReport(problem, canonical_problem, initial_tableau, initialization_steps, optimization_steps, SimplexStatus.OPTIMAL, 'an optimal feasible basis has been reached')
 

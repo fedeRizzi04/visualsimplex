@@ -10,6 +10,7 @@ const STATUS_LABEL: Record<Report['status'], string> = {
   optimal: 'Optimal solution found',
   unbounded: 'Unbounded problem',
   infeasible: 'Infeasible problem',
+  cycling: 'Cycling detected',
 }
 
 /** Describe the pivot about to be performed: who may enter, who may leave, and which pair the rules picked. */

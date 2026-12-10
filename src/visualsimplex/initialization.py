@@ -12,6 +12,18 @@ from visualsimplex.value_objects import Variable
 class InitializationStatus(Enum):
     FEASIBLE = 'feasible'
     INFEASIBLE = 'infeasible'
+    CYCLING = 'cycling'
+
+
+def basis_by_row(tableau : Tableau) -> tuple[Variable, ...]:
+    '''The basic variables in row order: the rules break ties in this order, so it is part of what a revisit repeats.'''
+    return tuple(row.basic_var for row in tableau.rows)
+
+
+def cycling_reason(tableau : Tableau) -> str:
+    '''Explain why a run stopped on a basis it had already visited.'''
+    basis = ', '.join(str(var) for var in basis_by_row(tableau))
+    return f'the basis ({basis}) repeats an earlier one, so the pivot rules are cycling'
 
 
 class InitializationPivotStep(PivotStep):
@@ -89,13 +101,19 @@ class BalinskiGomoryInitializer(InitializationStrategy):
     def initialize(self, tableau : Tableau) -> InitializationResult:
         current = tableau
         steps : list[InitializationPivotStep] = []
+        visited_states : set[tuple[tuple[Variable, ...], Variable]] = set() # the next pivot depends on the basis in row order and on the row being repaired
         while not current.is_feasible_basis():
-            violated_constraint = self._choose_violated_constraint(current) # ValueError cannot be raised because the basis is not feasible, so there is at least one violated constraint
-            repaired = self._repair_constraint(current, violated_constraint.basic_var, steps)
-            if repaired is None:
-                reason = f'constraint associated with {violated_constraint.basic_var} remains violated after its infeasibility has been minimized'
+            violated_row_basic_var = self._choose_violated_constraint(current).basic_var # ValueError cannot be raised because the basis is not feasible, so there is at least one violated constraint
+            for step in self._repair_constraint(current, violated_row_basic_var):
+                state = (basis_by_row(step.before), violated_row_basic_var)
+                if state in visited_states:
+                    return InitializationResult(tableau, steps, InitializationStatus.CYCLING, cycling_reason(step.before))
+                visited_states.add(state)
+                steps.append(step)
+                current = step.after
+            if current.is_basic_variable(violated_row_basic_var) and current.get_value_for_basic_var(violated_row_basic_var) < 0:
+                reason = f'constraint associated with {violated_row_basic_var} remains violated after its infeasibility has been minimized'
                 return InitializationResult(tableau, steps, InitializationStatus.INFEASIBLE, reason)
-            current = repaired
         return InitializationResult(tableau, steps, InitializationStatus.FEASIBLE, 'a feasible basis has been reached')
 
     def _choose_violated_constraint(self, tableau : Tableau) -> ViolatedConstraintCandidate:
@@ -103,13 +121,15 @@ class BalinskiGomoryInitializer(InitializationStrategy):
         candidates = tuple(ViolatedConstraintCandidate(row.basic_var, row.rhs) for row in tableau.rows if row.rhs < 0)
         return self.violated_constraint_rule(candidates)
 
-    def _repair_constraint(self, tableau : Tableau, violated_row_basic_var : Variable, steps : list[InitializationPivotStep]) -> Tableau | None:
+    def _repair_constraint(self, tableau : Tableau, violated_row_basic_var : Variable) -> Iterator[InitializationPivotStep]:
+        '''Yield the pivots that minimize the violation of one row: they stop when the row is satisfied, when no pivot can
+        reduce its violation any further, or after the last-resort pivot on the violated row itself.'''
         current = tableau
         while current.get_value_for_basic_var(violated_row_basic_var) < 0:
             violated_row = next(row for row in current.rows if row.basic_var == violated_row_basic_var)
             entering_candidates = self._entering_candidates(current, violated_row.coefficients)
             if not entering_candidates:
-                return None
+                return
             entering = self.entering_rule(entering_candidates)
             entering_index = current.get_var_index(entering)
             leaving_candidates = self._leaving_candidates(current, entering_index, violated_row_basic_var)
@@ -119,11 +139,10 @@ class BalinskiGomoryInitializer(InitializationStrategy):
                 leaving = LeavingCandidate(violated_row_basic_var, violated_row.coefficients[entering_index], violated_row.rhs)
                 leaving_candidates = (leaving,)
             after = current.pivot(entering, leaving.var)
-            steps.append(InitializationPivotStep(current, entering_candidates, entering, leaving_candidates, leaving.var, leaving.pivot, after, violated_row_basic_var))
-            current = after
+            yield InitializationPivotStep(current, entering_candidates, entering, leaving_candidates, leaving.var, leaving.pivot, after, violated_row_basic_var)
             if leaving.var == violated_row_basic_var: # pivot on the same row
-                break
-        return current
+                return
+            current = after
 
     def _entering_candidates(self, tableau : Tableau, coefficients : Sequence[Fraction]) -> tuple[EnteringCandidate, ...]:
         '''Return the candidates the entering rule chooses among: the variables whose coefficient in the violated row is negative.'''

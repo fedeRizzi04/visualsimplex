@@ -20,7 +20,7 @@ Using the library can be hard for people not keen on programming (or simply can 
 - The entering and leaving variables 
 - The current solution given by the current basis
 
-If a problem is either unbounded or infeasible an explanation will be given as well. 
+If a problem is unbounded or infeasible, or the chosen rules cycle, an explanation will be given as well. 
 
 
 ## Project structure

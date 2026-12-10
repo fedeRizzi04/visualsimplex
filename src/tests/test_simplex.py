@@ -2,7 +2,7 @@ from fractions import Fraction
 
 import pytest
 
-from visualsimplex import BalinskiGomoryInitializer, Constraint, ConstraintSense, Expression, LPProblem, Objective, OptimizationSense, PivotStep, SimplexAlgorithm, SimplexStatus, Term, VarKind, Variable
+from visualsimplex import BalinskiGomoryInitializer, Constraint, ConstraintSense, Expression, LPProblem, Objective, OptimizationSense, PivotStep, SimplexAlgorithm, SimplexStatus, Term, VarKind, Variable, dantzig_rule
 from visualsimplex.tableau import Tableau
 
 
@@ -178,3 +178,60 @@ def test_perform_pivot_does_not_require_the_entering_variable_to_be_a_simplex_ca
     assert step.after.is_basic_variable(x)
     assert not tableau.is_basic_variable(x)
     assert all(value in str(step) for value in (str(step.entering), str(step.leaving), str(step.pivot)))
+
+
+BEALE_CONSTRAINTS = [(('1/4', -8, -1, 9), '<=', 0), (('1/2', -12, '-1/2', 3), '<=', 0), ((0, 0, 1, 0), '<=', 1)]
+
+
+def test_simplex_stops_at_the_first_repeated_basis_when_the_rules_cycle():
+    beale = LPProblem.from_coefficients('min', ('-3/4', 20, '-1/2', 6), BEALE_CONSTRAINTS)
+
+    report = SimplexAlgorithm(entering_rule=dantzig_rule).solve_inequality_form(beale)
+
+    assert report.status is SimplexStatus.CYCLING
+    assert report.final_tableau.rows == report.initial_tableau.rows
+    assert len(report.optimization_steps) == 6
+
+
+def test_initialization_stops_at_the_first_repeated_basis_when_the_rules_cycle():
+    beale_objective_as_violated_row = (('-3/4', 20, '-1/2', 6), '<=', -100)
+    lp_problem = LPProblem.from_coefficients('min', (0, 0, 0, 0), [beale_objective_as_violated_row, *BEALE_CONSTRAINTS])
+
+    report = SimplexAlgorithm(entering_rule=dantzig_rule).solve_inequality_form(lp_problem)
+
+    assert report.status is SimplexStatus.CYCLING
+    assert report.final_tableau.rows == report.initial_tableau.rows
+    assert len(report.initialization_steps) == 6
+    assert not report.optimization_steps
+
+
+def test_simplex_does_not_report_cycling_when_a_basis_returns_with_its_rows_in_a_different_order():
+    rows = ((-4, -2, 1, -3), (-2, 4, 0, 1), (-5, 1, 5, 3), (-3, 1, 1, 3), (-2, -4, 2, 5))
+    lp_problem = LPProblem.from_coefficients('min', (1, 5, 1, -2), [(row, '<=', 0) for row in rows])
+
+    report = SimplexAlgorithm(entering_rule=dantzig_rule).solve_inequality_form(lp_problem)
+
+    assert report.status is SimplexStatus.OPTIMAL
+
+
+def test_initialization_does_not_report_cycling_when_a_basis_returns_while_repairing_another_row():
+    lp_problem = LPProblem.from_coefficients('min', (0, 0), [((-3, 2), '<=', -3), ((2, -3), '<=', -1), ((1, -2), '<=', 4)])
+
+    def largest_ratio_rule(candidates):
+        return max(candidates, key=lambda candidate: candidate.ratio)
+
+    report = SimplexAlgorithm(leaving_rule=largest_ratio_rule).solve_inequality_form(lp_problem)
+
+    assert report.status is SimplexStatus.OPTIMAL
+
+
+def test_initialization_report_ends_at_the_first_repeated_state_even_across_row_repairs():
+    lp_problem = LPProblem.from_coefficients('min', (0, 0), [((3, -2), '<=', -2), ((-3, 2), '<=', 3), ((0, 3), '<=', 3)])
+
+    def largest_ratio_rule(candidates):
+        return max(candidates, key=lambda candidate: candidate.ratio)
+
+    report = SimplexAlgorithm(leaving_rule=largest_ratio_rule).solve_inequality_form(lp_problem)
+
+    assert report.status is SimplexStatus.CYCLING
+    assert len(report.initialization_steps) == 2
