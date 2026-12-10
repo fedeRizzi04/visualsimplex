@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from enum import Enum
 from fractions import Fraction
@@ -26,56 +26,33 @@ def cycling_reason(tableau : Tableau) -> str:
     return f'the basis ({basis}) repeats an earlier one, so the pivot rules are cycling'
 
 
+@dataclass(frozen=True)
 class InitializationPivotStep(PivotStep):
-
-    def __init__(self, before : Tableau, entering_candidates : Iterable[EnteringCandidate], entering : Variable, leaving_candidates : Iterable[LeavingCandidate], leaving : Variable, pivot : Fraction, after : Tableau, violated_row_basic_var : Variable):
-        super().__init__(before, entering_candidates, entering, leaving_candidates, leaving, pivot, after)
-        self._violated_row_basic_var = violated_row_basic_var # basic variable used to identify the violated row being repaired
-
-    @property
-    def violated_row_basic_var(self) -> Variable:
-        return self._violated_row_basic_var
+    violated_row_basic_var : Variable # basic variable used to identify the violated row being repaired
 
     @property
     def description(self) -> str:
         return 'initialization pivot step'
 
 
+@dataclass(frozen=True)
 class InitializationResult:
-    '''Result of an initialization strategy, including every pivot and its mathematical outcome.
+    '''Result of an initialization strategy, including every pivot and its mathematical outcome.'''
 
-    The steps argument is read once when the result is built, so whatever a caller does afterwards with what it
-    passed cannot reach the result. The property returns a read-only sequence that can be iterated more than once.
-    '''
+    initial_tableau : Tableau
+    steps : Sequence[InitializationPivotStep]
+    status : InitializationStatus
+    termination_reason : str
 
-    def __init__(self, initial_tableau : Tableau, steps : Iterable[InitializationPivotStep], status : InitializationStatus, termination_reason : str):
-        self._initial_tableau = initial_tableau
-        self._steps : tuple[InitializationPivotStep, ...] = tuple(steps)
-        self._status = status
-        self._termination_reason = termination_reason
-
-    @property
-    def initial_tableau(self) -> Tableau:
-        return self._initial_tableau
-
-    @property
-    def steps(self) -> Sequence[InitializationPivotStep]:
-        return self._steps
-
-    @property
-    def status(self) -> InitializationStatus:
-        return self._status
-
-    @property
-    def termination_reason(self) -> str:
-        return self._termination_reason
+    def __post_init__(self):
+        object.__setattr__(self, 'steps', tuple(self.steps))
 
     @property
     def final_tableau(self) -> Tableau:
-        return self._steps[-1].after if self._steps else self._initial_tableau
+        return self.steps[-1].after if self.steps else self.initial_tableau
 
     def __iter__(self) -> Iterator[InitializationPivotStep]:
-        return iter(self._steps)
+        return iter(self.steps)
 
 
 class InitializationStrategy(ABC):

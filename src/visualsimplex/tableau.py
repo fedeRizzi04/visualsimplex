@@ -1,5 +1,6 @@
 from __future__ import annotations
 from collections.abc import Iterable, Iterator, Sequence
+from dataclasses import dataclass
 from visualsimplex.value_objects import Variable, Expression, Constraint
 from visualsimplex.lp_problem import CanonicalFormLPProblem
 from typing import TYPE_CHECKING
@@ -9,42 +10,18 @@ from visualsimplex.utils import get_basic_var, tableau_to_canonical_form_problem
 if TYPE_CHECKING:
     from visualsimplex.initialization import InitializationResult, InitializationStrategy
 
+@dataclass(frozen=True)
 class TableauRow:
     '''One constraint row of a tableau: its coefficients in the tableau variable order, its right-hand side and the
     basic variable that row resolves.
-
-    The coefficients argument is read once when the row is built, so whatever a caller does afterwards with what it
-    passed cannot reach the row, and the property returns a read-only sequence that can be iterated more than once.
-    Equality is structural: two rows are equal when their coefficients, right-hand side and basic variable are.
     '''
 
-    def __init__(self, coefficients : Iterable[Fraction], rhs : Fraction, basic_var : Variable):
-        self._coefficients : tuple[Fraction, ...] = tuple(coefficients)
-        self._rhs = rhs
-        self._basic_var = basic_var
+    coefficients : Sequence[Fraction]
+    rhs : Fraction
+    basic_var : Variable
 
-    @property
-    def coefficients(self) -> Sequence[Fraction]:
-        return self._coefficients
-
-    @property
-    def rhs(self) -> Fraction:
-        return self._rhs
-
-    @property
-    def basic_var(self) -> Variable:
-        return self._basic_var
-
-    def __eq__(self, other : object) -> bool:
-        if not isinstance(other, TableauRow):
-            return NotImplemented
-        return (self._coefficients, self._rhs, self._basic_var) == (other._coefficients, other._rhs, other._basic_var)
-
-    def __hash__(self) -> int:
-        return hash((self._coefficients, self._rhs, self._basic_var))
-
-    def __repr__(self) -> str:
-        return f"TableauRow({self._coefficients!r}, {self._rhs!r}, {self._basic_var!r})"
+    def __post_init__(self):
+        object.__setattr__(self, 'coefficients', tuple(self.coefficients))
 
     def __str__(self) -> str:
         return self.format(len(str(self.rhs)), tuple(len(str(coefficient)) for coefficient in self.coefficients))

@@ -1,4 +1,5 @@
 from collections.abc import Iterable, Iterator, Sequence
+from dataclasses import dataclass
 from enum import Enum
 from itertools import chain
 from visualsimplex.initialization import BalinskiGomoryInitializer, InitializationPivotStep, InitializationStatus, InitializationStrategy, basis_by_row, cycling_reason
@@ -26,6 +27,7 @@ class SimplexPivotStep(PivotStep):
         return 'primal-simplex pivot step'
 
 
+@dataclass(frozen=True)
 class SimplexReport:
     '''Structured report of initialization, optimization and the final mathematical outcome.
 
@@ -33,53 +35,21 @@ class SimplexReport:
     their execution order. The two phases remain separately available for clients that present them differently.
     unbounded_directions is Tableau.unbounded_directions() read off the tableau where the run stopped, i.e. the
     variables at fault; it is empty for every status other than UNBOUNDED.
-
-    The three sequence arguments are read once when the report is built, so whatever a caller does afterwards with
-    what it passed cannot reach the report. Those properties return a read-only sequence that can be iterated more
-    than once.
     '''
 
-    def __init__(self, original_problem : LPProblem, canonical_problem : CanonicalFormLPProblem, initial_tableau : Tableau, initialization_steps : Iterable[InitializationPivotStep], optimization_steps : Iterable[SimplexPivotStep], status : SimplexStatus, termination_reason : str, unbounded_directions : Iterable[Variable] = ()):
-        self._original_problem = original_problem
-        self._canonical_problem = canonical_problem
-        self._initial_tableau = initial_tableau
-        self._initialization_steps : tuple[InitializationPivotStep, ...] = tuple(initialization_steps)
-        self._optimization_steps : tuple[SimplexPivotStep, ...] = tuple(optimization_steps)
-        self._status = status
-        self._termination_reason = termination_reason
-        self._unbounded_directions : tuple[Variable, ...] = tuple(unbounded_directions)
+    original_problem : LPProblem
+    canonical_problem : CanonicalFormLPProblem
+    initial_tableau : Tableau
+    initialization_steps : Sequence[InitializationPivotStep]
+    optimization_steps : Sequence[SimplexPivotStep]
+    status : SimplexStatus
+    termination_reason : str
+    unbounded_directions : Sequence[Variable] = ()
 
-    @property
-    def original_problem(self) -> LPProblem:
-        return self._original_problem
-
-    @property
-    def canonical_problem(self) -> CanonicalFormLPProblem:
-        return self._canonical_problem
-
-    @property
-    def initial_tableau(self) -> Tableau:
-        return self._initial_tableau
-
-    @property
-    def initialization_steps(self) -> Sequence[InitializationPivotStep]:
-        return self._initialization_steps
-
-    @property
-    def optimization_steps(self) -> Sequence[SimplexPivotStep]:
-        return self._optimization_steps
-
-    @property
-    def status(self) -> SimplexStatus:
-        return self._status
-
-    @property
-    def termination_reason(self) -> str:
-        return self._termination_reason
-
-    @property
-    def unbounded_directions(self) -> Sequence[Variable]:
-        return self._unbounded_directions
+    def __post_init__(self):
+        object.__setattr__(self, 'initialization_steps', tuple(self.initialization_steps))
+        object.__setattr__(self, 'optimization_steps', tuple(self.optimization_steps))
+        object.__setattr__(self, 'unbounded_directions', tuple(self.unbounded_directions))
 
     @property
     def steps(self) -> Iterator[PivotStep]:
