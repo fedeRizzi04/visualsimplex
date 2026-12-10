@@ -3,7 +3,9 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from enum import Enum
 from fractions import Fraction
+from functools import total_ordering
 from itertools import chain
+import re
 
 # variables, terms and expressions
 
@@ -30,9 +32,10 @@ class VarDomain(DeclarationOrderEnum):
     NON_NEGATIVE = '>= 0'
     FREE = 'free'
 
-@dataclass(frozen=True, order=True)
+@total_ordering
+@dataclass(frozen=True)
 class Variable:
-    kind: VarKind # first the kind because in the tableau and in expressions I want slack and surplus variables to be on the tail
+    kind: VarKind
     symbol: str
     domain: VarDomain = VarDomain.NON_NEGATIVE
 
@@ -44,6 +47,13 @@ class Variable:
     def __str__(self):
         return self.symbol
 
+    def __lt__(self, other: Variable) -> bool:
+        '''Order by kind first, so that slack and surplus variables sit at the tail of tableaux and expressions, then by
+        symbol comparing its numbers by value, so that x2 comes before x10 (the plain symbol then tells x1 from x01).'''
+        if not isinstance(other, Variable):
+            return NotImplemented
+        return (self.kind, _natural_key(self.symbol), self.symbol, self.domain) < (other.kind, _natural_key(other.symbol), other.symbol, other.domain)
+
     def is_compatible_with(self, other: Variable) -> bool:
         """Return whether two variables with the same symbol have matching metadata."""
         return self.symbol != other.symbol or (
@@ -53,6 +63,11 @@ class Variable:
         if self.domain is VarDomain.NON_NEGATIVE:
             return (self,)
         return (Variable(self.kind, f"{self.symbol}_plus"), Variable(self.kind, f"{self.symbol}_minus"))
+
+
+def _natural_key(symbol: str) -> tuple[str | int, ...]:
+    '''Split a symbol into text and numbers, e.g. "x10" into ("x", 10, ""), so that its numbers compare by value.'''
+    return tuple(int(part) if part.isdecimal() else part for part in re.split(r'(\d+)', symbol))
 
 
 @dataclass(frozen=True, order=True)

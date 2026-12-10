@@ -98,7 +98,7 @@ def test_from_inequality_form_normalizes_sense_and_minimizes_objective():
         "s.t.\n"
         "-x + sl0 = -5\n"
         "y + sl1 = 4\n"
-        "sl0, sl1, x, y >= 0"
+        "x, y, sl0, sl1 >= 0"
     )
 
 
@@ -147,7 +147,7 @@ def test_free_variables_are_split_before_inequality_conversion():
         "minimize z = 2x_minus - 2x_plus\n"
         "s.t.\n"
         "x_minus - x_plus + sl0 = -1\n"
-        "sl0, x_minus, x_plus >= 0"
+        "x_minus, x_plus, sl0 >= 0"
     )
 
 

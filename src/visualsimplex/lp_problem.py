@@ -165,7 +165,7 @@ class LPProblem:
             variables.update({term.var.symbol: term.var for term in constraint.expr})
 
         for domain in VarDomain:
-            symbols = sorted(variable.symbol for variable in variables.values() if variable.domain is domain)
+            symbols = [variable.symbol for variable in sorted(variables.values()) if variable.domain is domain]
             if symbols:
                 lines.append(f"{', '.join(symbols)} {domain}")
 

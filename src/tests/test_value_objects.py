@@ -32,6 +32,12 @@ def test_variables_are_ordered_by_kind_then_symbol():
     ]
 
 
+def test_variables_compare_the_numbers_in_their_symbols_by_value():
+    variables = [Variable(VarKind.ORIGINAL, symbol) for symbol in ("x10", "x2", "x1", "x01")]
+
+    assert [str(variable) for variable in sorted(variables)] == ["x01", "x1", "x2", "x10"]
+
+
 def test_variables_with_same_symbol_are_compatible_only_with_same_metadata():
     original = Variable(VarKind.ORIGINAL, "x")
     same = Variable(VarKind.ORIGINAL, "x")
