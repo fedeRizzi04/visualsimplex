@@ -209,7 +209,10 @@ def test_simplex_does_not_report_cycling_when_a_basis_returns_with_its_rows_in_a
     rows = ((-4, -2, 1, -3), (-2, 4, 0, 1), (-5, 1, 5, 3), (-3, 1, 1, 3), (-2, -4, 2, 5))
     lp_problem = LPProblem.from_coefficients('min', (1, 5, 1, -2), [(row, '<=', 0) for row in rows])
 
-    report = SimplexAlgorithm(entering_rule=dantzig_rule).solve_inequality_form(lp_problem)
+    def first_minimum_ratio_in_row_order_rule(candidates):
+        return min(candidates, key=lambda candidate: candidate.ratio)
+
+    report = SimplexAlgorithm(entering_rule=dantzig_rule, leaving_rule=first_minimum_ratio_in_row_order_rule).solve_inequality_form(lp_problem)
 
     assert report.status is SimplexStatus.OPTIMAL
 

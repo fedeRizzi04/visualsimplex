@@ -44,9 +44,9 @@ LeavingVariableRule = Callable[[Iterable[LeavingCandidate]], LeavingCandidate]
 '''Rule for choosing which basic variable leaves the basis for a fixed entering variable. Each candidate identifies an eligible pivot row through its basic variable and contains the pivot coefficient and the row right-hand side. The rule must return one of the provided candidates.'''
 
 def minimum_ratio_rule(candidates : Iterable[LeavingCandidate]) -> LeavingCandidate:
-    '''Choose the candidate with the minimum rhs/pivot ratio, keeping input order to break ties.'''
+    '''Choose the candidate with the minimum rhs/pivot ratio, breaking ties by the smallest variable as Bland's rule requires.'''
     try:
-        return min(candidates, key=lambda candidate: candidate.ratio)
+        return min(candidates, key=lambda candidate: (candidate.ratio, candidate.var))
     except ValueError as e:
         raise ValueError('no eligible leaving candidates provided') from e
 

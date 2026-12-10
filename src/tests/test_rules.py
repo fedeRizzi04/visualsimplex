@@ -18,11 +18,11 @@ def test_minimum_ratio_rule_selects_the_smallest_rhs_over_pivot_ratio():
     assert minimum_ratio_rule((first, second)) == second
 
 
-def test_minimum_ratio_rule_breaks_ties_by_candidate_order():
-    earlier = leaving_candidate("s1", pivot=2, rhs=4)
-    later = leaving_candidate("s2", pivot=1, rhs=2)
+def test_minimum_ratio_rule_breaks_ties_by_the_smallest_variable_regardless_of_candidate_order():
+    larger = leaving_candidate("s2", pivot=2, rhs=4)
+    smaller = leaving_candidate("s1", pivot=1, rhs=2)
 
-    assert minimum_ratio_rule((earlier, later)) == earlier
+    assert minimum_ratio_rule((larger, smaller)) == smaller
 
 
 def test_minimum_ratio_rule_rejects_an_empty_candidate_sequence():
