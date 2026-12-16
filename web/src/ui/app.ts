@@ -83,8 +83,8 @@ function walkthrough(report: Report, cursor: number, move: (delta: number) => vo
   const step = pendingStep(report, cursor)
   const total = lastCursor(report)
   // Past the last step there is nothing pending to highlight — unless that is where an unbounded run stopped, in
-  // which case the columns that made it unbounded take the place of a pivot that was never performed.
-  const highlight = step ? highlightFor(tableau, step) : report.status === 'unbounded' ? unboundedHighlight(tableau, report) : null
+  // which case the column that made it unbounded takes the place of a pivot that was never performed.
+  const highlight = step ? highlightFor(tableau, step) : report.unbounded_direction ? unboundedHighlight(tableau, report.unbounded_direction) : null
 
   return [
     el('section', { class: 'panel tableau-panel' }, [

@@ -15,8 +15,8 @@ export interface Highlight {
   candidateRows: ReadonlySet<number>
   /** Row being repaired during initialization, absent during optimization. */
   violatedRow: number | null
-  /** Columns of the variables that make the tableau unbounded, present only on the tableau a run stopped at. */
-  unboundedColumns?: ReadonlySet<number>
+  /** Column of the variable that makes the tableau unbounded, present only on the tableau a run stopped at. */
+  unboundedColumn?: number
 }
 
 export function lastCursor(report: Report): number {
@@ -43,16 +43,16 @@ export function highlightFor(tableau: Tableau, step: Step): Highlight {
   }
 }
 
-/** Highlight for the tableau an unbounded run stopped at: the columns of `report.unbounded_directions`, with no
+/** Highlight for the tableau an unbounded run stopped at: the column of the unbounded direction, with no
  * entering/leaving pivot to show since the run never performed one on this tableau. */
-export function unboundedHighlight(tableau: Tableau, report: Report): Highlight {
+export function unboundedHighlight(tableau: Tableau, unboundedDirection: Variable): Highlight {
   return {
     enteringColumn: -1,
     candidateColumns: new Set(),
     leavingRow: -1,
     candidateRows: new Set(),
     violatedRow: null,
-    unboundedColumns: new Set(report.unbounded_directions.map((variable) => columnOf(tableau, variable))),
+    unboundedColumn: columnOf(tableau, unboundedDirection),
   }
 }
 

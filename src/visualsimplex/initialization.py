@@ -2,8 +2,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from enum import Enum
-from fractions import Fraction
-from visualsimplex.rules import EnteringCandidate, EnteringVariableRule, LeavingCandidate, LeavingVariableRule, ViolatedConstraintCandidate, ViolatedConstraintRule, bland_rule, first_violated_constraint_rule, minimum_ratio_rule
+from visualsimplex.rules import EnteringCandidate, EnteringVariableRule, LeavingCandidate, LeavingVariableRule, ViolatedConstraintCandidate, ViolatedConstraintRule, bland_rule, choose, first_violated_constraint_rule, minimum_ratio_rule
 from visualsimplex.steps import PivotStep
 from visualsimplex.tableau import Tableau
 from visualsimplex.value_objects import Variable
@@ -76,56 +75,50 @@ class BalinskiGomoryInitializer(InitializationStrategy):
     leaving_rule : LeavingVariableRule = minimum_ratio_rule
 
     def initialize(self, tableau : Tableau) -> InitializationResult:
+        '''Repair one violated row at a time, until the basis is feasible or a row cannot be repaired.'''
         current = tableau
         steps : list[InitializationPivotStep] = []
         visited_states : set[tuple[tuple[Variable, ...], Variable]] = set() # the next pivot depends on the basis in row order and on the row being repaired
+
         while not current.is_feasible_basis():
-            violated_row_basic_var = self._choose_violated_constraint(current).basic_var # ValueError cannot be raised because the basis is not feasible, so there is at least one violated constraint
-            for step in self._repair_constraint(current, violated_row_basic_var):
-                state = (basis_by_row(step.before), violated_row_basic_var)
+            violated_var = self._choose_violated_constraint(current).basic_var
+            while current.is_basic_variable(violated_var) and current.get_value_for_basic_var(violated_var) < 0:
+                state = (basis_by_row(current), violated_var)
                 if state in visited_states:
-                    return InitializationResult(tableau, steps, InitializationStatus.CYCLING, cycling_reason(step.before))
+                    return InitializationResult(tableau, steps, InitializationStatus.CYCLING, cycling_reason(current))
                 visited_states.add(state)
+
+                step = self._repair_step(current, violated_var)
+                if step is None:
+                    reason = f'constraint associated with {violated_var} remains violated after its infeasibility has been minimized'
+                    return InitializationResult(tableau, steps, InitializationStatus.INFEASIBLE, reason)
                 steps.append(step)
                 current = step.after
-            if current.is_basic_variable(violated_row_basic_var) and current.get_value_for_basic_var(violated_row_basic_var) < 0:
-                reason = f'constraint associated with {violated_row_basic_var} remains violated after its infeasibility has been minimized'
-                return InitializationResult(tableau, steps, InitializationStatus.INFEASIBLE, reason)
+
         return InitializationResult(tableau, steps, InitializationStatus.FEASIBLE, 'a feasible basis has been reached')
 
     def _choose_violated_constraint(self, tableau : Tableau) -> ViolatedConstraintCandidate:
-        '''given a tableau, this method returns the violated constraint to work on minimizing the violation'''
+        '''Choose which violated row to repair next.'''
         candidates = tuple(ViolatedConstraintCandidate(row.basic_var, row.rhs) for row in tableau.rows if row.rhs < 0)
-        return self.violated_constraint_rule(candidates)
+        return choose(self.violated_constraint_rule, candidates)
 
-    def _repair_constraint(self, tableau : Tableau, violated_row_basic_var : Variable) -> Iterator[InitializationPivotStep]:
-        '''Yield the pivots that minimize the violation of one row: they stop when the row is satisfied, when no pivot can
-        reduce its violation any further, or after the last-resort pivot on the violated row itself.'''
-        current = tableau
-        while current.get_value_for_basic_var(violated_row_basic_var) < 0:
-            violated_row = next(row for row in current.rows if row.basic_var == violated_row_basic_var)
-            entering_candidates = self._entering_candidates(current, violated_row.coefficients)
-            if not entering_candidates:
-                return
-            entering = self.entering_rule(entering_candidates)
-            entering_index = current.get_var_index(entering)
-            leaving_candidates = self._leaving_candidates(current, entering_index, violated_row_basic_var)
-            if leaving_candidates:
-                leaving = self.leaving_rule(leaving_candidates)
-            else: # no leaving candidates, then the last possibility is to pivot on the same row
-                leaving = LeavingCandidate(violated_row_basic_var, violated_row.coefficients[entering_index], violated_row.rhs)
-                leaving_candidates = (leaving,)
-            after = current.pivot(entering, leaving.var)
-            yield InitializationPivotStep(current, entering_candidates, entering, leaving_candidates, leaving.var, leaving.pivot, after, violated_row_basic_var)
-            if leaving.var == violated_row_basic_var: # pivot on the same row
-                return
-            current = after
+    def _repair_step(self, tableau : Tableau, violated_var : Variable) -> InitializationPivotStep | None:
+        '''Perform one pivot towards satisfying a violated row, or return None when the row can never be satisfied.
 
-    def _entering_candidates(self, tableau : Tableau, coefficients : Sequence[Fraction]) -> tuple[EnteringCandidate, ...]:
-        '''Return the candidates the entering rule chooses among: the variables whose coefficient in the violated row is negative.'''
-        return tuple(EnteringCandidate(var, coefficient) for var, coefficient in zip(tableau.variables, coefficients) if coefficient < 0)
+        A degenerate pivot changes the basis but leaves the violation as it is.
+        '''
+        violated_row = tableau.row_of(violated_var)
+        entering_candidates = tuple(EnteringCandidate(var, coefficient) for var, coefficient in zip(tableau.variables, violated_row.coefficients) if coefficient < 0)
+        if not entering_candidates:
+            return None
+        entering = choose(self.entering_rule, entering_candidates)
 
-    def _leaving_candidates(self, tableau : Tableau, entering_index : int, violated_row_basic_var : Variable) -> tuple[LeavingCandidate, ...]:
-        '''Return the candidates the leaving rule chooses among: the feasible rows other than the violated one admitting a positive pivot.'''
-        return tuple(LeavingCandidate(row.basic_var, row.coefficients[entering_index], row.rhs)
-                     for row in tableau.rows if row.basic_var != violated_row_basic_var and row.rhs >= 0 and row.coefficients[entering_index] > 0)
+        leaving_candidates = tableau.leaving_candidates(entering.var)
+        if leaving_candidates:
+            leaving = choose(self.leaving_rule, leaving_candidates)
+        else: # no feasible row limits the entering variable, so it can grow until the violated row itself is satisfied
+            leaving = LeavingCandidate(violated_var, entering.reduced_cost, violated_row.rhs)
+            leaving_candidates = (leaving,)
+
+        after = tableau.pivot(entering.var, leaving.var)
+        return InitializationPivotStep(tableau, entering_candidates, entering.var, leaving_candidates, leaving.var, leaving.pivot, after, violated_var)

@@ -1,7 +1,15 @@
 from visualsimplex.value_objects import Variable
 from fractions import Fraction
 from dataclasses import dataclass
-from typing import Callable, Iterable
+from typing import Callable, Iterable, Sequence
+
+
+def choose[Candidate](rule : Callable[[Sequence[Candidate]], Candidate], candidates : Sequence[Candidate]) -> Candidate:
+    '''Apply a rule and check that it returned one of the candidates it was given.'''
+    chosen = rule(candidates)
+    if chosen not in candidates:
+        raise ValueError('the rule returned a candidate that is not eligible')
+    return chosen
 
 # entering variable rules (from non basic to basic)
 
@@ -10,20 +18,20 @@ class EnteringCandidate:
     var : Variable
     reduced_cost : Fraction
 
-EnteringVariableRule = Callable[[Iterable[EnteringCandidate]], Variable]
-'''Rule for choosing which candidate variable enters the basis according to its coefficient in a reference row. The reference row is the objective row during primal-simplex optimization or a violated-constraint row during initialization. The rule must return the variable of one of the provided candidates.'''
+EnteringVariableRule = Callable[[Iterable[EnteringCandidate]], EnteringCandidate]
+'''Rule for choosing which candidate variable enters the basis according to its coefficient in a reference row. The reference row is the objective row during primal-simplex optimization or a violated-constraint row during initialization. The rule must return one of the provided candidates.'''
 
-def bland_rule(candidates : Iterable[EnteringCandidate]) -> Variable: 
+def bland_rule(candidates : Iterable[EnteringCandidate]) -> EnteringCandidate:
     '''Bland rule: the first candidate with negative reduced cost'''
     try: 
-        return next(c.var for c in candidates if c.reduced_cost < Fraction(0))
+        return next(c for c in candidates if c.reduced_cost < Fraction(0))
     except StopIteration as e:
         raise ValueError('no candidates provided with negative reduced costs') from e
 
-def dantzig_rule(candidates : Iterable[EnteringCandidate]) -> Variable:
+def dantzig_rule(candidates : Iterable[EnteringCandidate]) -> EnteringCandidate:
     '''Dantzig rule: the candidate with the minimum reduced cost from ones with negative reduced cost'''
     try: 
-        return min((c for c in candidates if c.reduced_cost < Fraction(0)), key=lambda c: c.reduced_cost).var
+        return min((c for c in candidates if c.reduced_cost < Fraction(0)), key=lambda c: c.reduced_cost)
     except ValueError as e :
         raise ValueError('no candidates provided with negative reduced costs') from e
 

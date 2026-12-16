@@ -2,9 +2,9 @@ from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from enum import Enum
 from itertools import chain
-from visualsimplex.initialization import BalinskiGomoryInitializer, InitializationPivotStep, InitializationStatus, InitializationStrategy, basis_by_row, cycling_reason
+from visualsimplex.initialization import BalinskiGomoryInitializer, InitializationPivotStep, InitializationResult, InitializationStatus, InitializationStrategy, basis_by_row, cycling_reason
 from visualsimplex.lp_problem import CanonicalFormLPProblem, LPProblem
-from visualsimplex.rules import EnteringCandidate, EnteringVariableRule, LeavingCandidate, LeavingVariableRule, bland_rule, minimum_ratio_rule
+from visualsimplex.rules import EnteringCandidate, EnteringVariableRule, LeavingCandidate, LeavingVariableRule, bland_rule, choose, minimum_ratio_rule
 from visualsimplex.steps import PivotStep
 from visualsimplex.tableau import Tableau
 from visualsimplex.value_objects import Variable
@@ -17,6 +17,13 @@ class SimplexStatus(Enum):
     UNBOUNDED = 'unbounded'
     INFEASIBLE = 'infeasible'
     CYCLING = 'cycling'
+
+
+FAILED_INITIALIZATION_STATUS = {
+    InitializationStatus.INFEASIBLE: SimplexStatus.INFEASIBLE,
+    InitializationStatus.CYCLING: SimplexStatus.CYCLING,
+}
+'''Outcome of the whole execution when the initialization does not reach a feasible basis.'''
 
 
 class SimplexPivotStep(PivotStep):
@@ -33,8 +40,8 @@ class SimplexReport:
 
     Iterating over the report yields initialization pivot steps followed by primal-simplex pivot steps, preserving
     their execution order. The two phases remain separately available for clients that present them differently.
-    unbounded_directions is Tableau.unbounded_directions() read off the tableau where the run stopped, i.e. the
-    variables at fault; it is empty for every status other than UNBOUNDED.
+    unbounded_direction is the entering variable that can grow forever in the final tableau; it is None for every
+    status other than UNBOUNDED.
     '''
 
     original_problem : LPProblem
@@ -44,12 +51,11 @@ class SimplexReport:
     optimization_steps : Sequence[SimplexPivotStep]
     status : SimplexStatus
     termination_reason : str
-    unbounded_directions : Sequence[Variable] = ()
+    unbounded_direction : Variable | None = None
 
     def __post_init__(self):
         object.__setattr__(self, 'initialization_steps', tuple(self.initialization_steps))
         object.__setattr__(self, 'optimization_steps', tuple(self.optimization_steps))
-        object.__setattr__(self, 'unbounded_directions', tuple(self.unbounded_directions))
 
     @property
     def steps(self) -> Iterator[PivotStep]:
@@ -89,44 +95,48 @@ class SimplexAlgorithm:
 
         canonical_problem = problem.from_inequality_form_to_canonical_form()
         initial_tableau = Tableau.from_canonical_form(canonical_problem)
-        current = initial_tableau
-        initialization_steps : Sequence[InitializationPivotStep] = ()
-
-        if not current.is_feasible_basis():
-            initialization = self._initialization_strategy.run(current)
-            initialization_steps = initialization.steps
-            if initialization.status is not InitializationStatus.FEASIBLE:
-                status = SimplexStatus(initialization.status.value) # INFEASIBLE and CYCLING have the same value in both enums
-                return SimplexReport(problem, canonical_problem, initial_tableau, initialization_steps, (), status, initialization.termination_reason)
-            current = initialization.final_tableau
-
+        initialization = self._initialize(initial_tableau)
         optimization_steps : list[SimplexPivotStep] = []
-        visited_bases = {basis_by_row(current)}
+
+        def finish(status : SimplexStatus, reason : str, unbounded_direction : Variable | None = None) -> SimplexReport:
+            return SimplexReport(problem, canonical_problem, initial_tableau, initialization.steps, optimization_steps, status, reason, unbounded_direction)
+
+        if initialization.status is not InitializationStatus.FEASIBLE:
+            return finish(FAILED_INITIALIZATION_STATUS[initialization.status], initialization.termination_reason)
+
+        current = initialization.final_tableau
+        visited_bases : set[tuple[Variable, ...]] = set()
         while not current.is_optimal_basis():
-            unbounded_directions = current.unbounded_directions()
-            if unbounded_directions:
-                return SimplexReport(problem, canonical_problem, initial_tableau, initialization_steps, optimization_steps, SimplexStatus.UNBOUNDED, 'an improving variable has no eligible leaving variable', unbounded_directions)
-            entering_candidates = current.entering_candidates()
-            entering = current.entering_variable(self._entering_rule)
-            leaving_candidates = current.leaving_candidates(entering)
-            leaving = current.leaving_variable(entering, self._leaving_rule)
-            step = self.perform_pivot(current, entering, leaving.var, entering_candidates=entering_candidates, leaving_candidates=leaving_candidates)
-            optimization_steps.append(step)
-            current = step.after
             basis = basis_by_row(current)
             if basis in visited_bases:
-                return SimplexReport(problem, canonical_problem, initial_tableau, initialization_steps, optimization_steps, SimplexStatus.CYCLING, cycling_reason(current))
+                return finish(SimplexStatus.CYCLING, cycling_reason(current))
             visited_bases.add(basis)
 
-        return SimplexReport(problem, canonical_problem, initial_tableau, initialization_steps, optimization_steps, SimplexStatus.OPTIMAL, 'an optimal feasible basis has been reached')
+            entering_candidates = current.entering_candidates()
+            entering = choose(self._entering_rule, entering_candidates)
+
+            leaving_candidates = current.leaving_candidates(entering.var)
+            if not leaving_candidates:
+                return finish(SimplexStatus.UNBOUNDED, 'an improving variable has no eligible leaving variable', entering.var)
+            leaving = choose(self._leaving_rule, leaving_candidates)
+
+            step = self.perform_pivot(current, entering.var, leaving.var, entering_candidates=entering_candidates, leaving_candidates=leaving_candidates)
+            optimization_steps.append(step)
+            current = step.after
+
+        return finish(SimplexStatus.OPTIMAL, 'an optimal feasible basis has been reached')
+
+    def _initialize(self, tableau : Tableau) -> InitializationResult:
+        '''Find a first feasible basis, which takes no pivot when the starting one is already feasible.'''
+        if tableau.is_feasible_basis():
+            return InitializationResult(tableau, (), InitializationStatus.FEASIBLE, 'the starting basis is already feasible')
+        return self._initialization_strategy.run(tableau)
 
     def perform_pivot(self, tableau : Tableau, entering : Variable, leaving : Variable, *, entering_candidates : Iterable[EnteringCandidate] = (), leaving_candidates : Iterable[LeavingCandidate] = ()) -> SimplexPivotStep:
-        '''Perform and describe any algebraically valid pivot without requiring the selection rules to choose it.
+        '''Perform and describe any algebraically valid pivot, even one that the selection rules would not choose.
 
-        The candidate arguments describe the alternatives the pivot was chosen among and default to empty, which is
-        the honest record for a pivot performed directly: no rule selected it, so it competed against nothing.
+        The candidates are the alternatives the pivot was chosen among: they are empty when no rule selected it.
         '''
         after = tableau.pivot(entering, leaving)
-        entering_index = tableau.get_var_index(entering)
-        pivot = next(row.coefficients[entering_index] for row in tableau.rows if row.basic_var == leaving)
+        pivot = tableau.row_of(leaving).coefficients[tableau.get_var_index(entering)]
         return SimplexPivotStep(tableau, entering_candidates, entering, leaving_candidates, leaving, pivot, after)

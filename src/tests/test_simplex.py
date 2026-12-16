@@ -33,7 +33,7 @@ def test_simplex_algorithm_uses_the_configured_entering_and_leaving_rules():
     def choose_first_entering(candidates):
         candidates = tuple(candidates)
         choices.append(candidates)
-        return candidates[0].var
+        return candidates[0]
 
     def choose_first_leaving(candidates):
         candidates = tuple(candidates)
@@ -125,7 +125,18 @@ def test_simplex_algorithm_reports_an_unbounded_problem():
     assert tuple(report.steps) == ()
     assert report.final_tableau is report.initial_tableau
     assert not report.final_tableau.is_optimal_basis()
-    assert tuple(report.unbounded_directions) == (x,)
+    assert report.unbounded_direction == x
+
+
+def test_unbounded_direction_is_the_entering_variable_chosen_by_the_rule():
+    # x2 and x3 can grow forever from the start, but Dantzig's rule chooses x1 first and then x3
+    lp_problem = LPProblem.from_coefficients('max', (3, 1, 2), [((1, 0, 0), '<=', 1)])
+
+    report = SimplexAlgorithm(entering_rule=dantzig_rule).solve_inequality_form(lp_problem)
+
+    assert report.status is SimplexStatus.UNBOUNDED
+    assert [step.entering.symbol for step in report.steps] == ['x1']
+    assert report.unbounded_direction.symbol == 'x3'
 
 
 def test_simplex_algorithm_reports_an_infeasible_problem_and_uses_the_initial_tableau_when_no_pivots_were_performed():
@@ -191,6 +202,15 @@ def test_simplex_stops_at_the_first_repeated_basis_when_the_rules_cycle():
     assert report.status is SimplexStatus.CYCLING
     assert report.final_tableau.rows == report.initial_tableau.rows
     assert len(report.optimization_steps) == 6
+
+
+def test_rules_that_cycle_can_hide_an_unbounded_direction_they_never_choose():
+    # x5 can grow forever, but Dantzig's rule keeps cycling among the variables of Beale's example
+    constraints = [((*coefficients, 0), sense, rhs) for coefficients, sense, rhs in BEALE_CONSTRAINTS]
+    lp_problem = LPProblem.from_coefficients('min', ('-3/4', 20, '-1/2', 6, '-1/4'), constraints)
+
+    assert SimplexAlgorithm(entering_rule=dantzig_rule).solve_inequality_form(lp_problem).status is SimplexStatus.CYCLING
+    assert SimplexAlgorithm().solve_inequality_form(lp_problem).status is SimplexStatus.UNBOUNDED
 
 
 def test_initialization_stops_at_the_first_repeated_basis_when_the_rules_cycle():

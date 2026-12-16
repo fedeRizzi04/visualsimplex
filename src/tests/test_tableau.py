@@ -3,7 +3,7 @@ from fractions import Fraction
 import pytest
 
 from visualsimplex import Constraint, ConstraintSense, Expression, LPProblem, Objective, OptimizationSense, Term, VarDomain, VarKind, Variable
-from visualsimplex.rules import EnteringCandidate, LeavingCandidate, bland_rule, dantzig_rule, minimum_ratio_rule
+from visualsimplex.rules import EnteringCandidate, LeavingCandidate
 from visualsimplex.tableau import Tableau, TableauRow, _get_basic_var
 
 
@@ -60,78 +60,47 @@ def test_lookups_reject_variables_that_do_not_belong():
         tableau.get_var_index(var("unknown"))
     with pytest.raises(ValueError, match="not part of this tableau variables"):
         tableau.get_constraints_coefficient(var("unknown"))
-    with pytest.raises(ValueError, match="not a basic var"):
+    with pytest.raises(ValueError, match="not a basic variable"):
         tableau.get_value_for_basic_var(x)
 
 
 @pytest.mark.parametrize(
-    ("costs", "constraints", "optimal", "unbounded"),
+    ("costs", "constraints", "optimal"),
     [
-        ((0, 2), (((0, 1), 0), ((1, 0), 3)), True, False),
-        ((-1,), (((0,), 0), ((2,), 1)), False, False),
-        ((-1,), (((0,), 0), ((0,), 1)), False, True),
-        ((0,), (), True, False),
+        ((0, 2), (((0, 1), 0), ((1, 0), 3)), True),
+        ((-1,), (((0,), 0), ((2,), 1)), False),
+        ((0,), (), True),
     ],
-    ids=("zero-boundaries", "eligible-pivot", "zero-pivot-column", "no-constraints"),
+    ids=("zero-boundaries", "negative-reduced-cost", "no-constraints"),
 )
-def test_feasible_basis_outcomes(costs, constraints, optimal, unbounded):
+def test_feasible_basis_outcomes(costs, constraints, optimal):
     tableau = make_tableau(costs, *constraints)
 
     assert tableau.is_feasible_basis()
     assert tableau.is_optimal_basis() is optimal
-    assert tableau.is_unbounded_problem() is unbounded
 
 
-def test_infeasible_basis_is_not_optimal_and_rejects_primal_simplex_selection():
+def test_infeasible_basis_is_not_optimal_and_has_no_entering_candidates():
     tableau = make_tableau((-1,), ((2,), -4), ((1,), 3))
-    x = tableau.variables[0]
 
     assert not tableau.is_feasible_basis()
     assert not tableau.is_optimal_basis()
-    for select in (
-        tableau.entering_candidates,
-        lambda: tableau.entering_variable(bland_rule),
-        lambda: tableau.leaving_variable(x, minimum_ratio_rule),
-        tableau.unbounded_directions,
-    ):
-        with pytest.raises(ValueError, match="require a feasible basis"):
-            select()
+    with pytest.raises(ValueError, match="require a feasible basis"):
+        tableau.entering_candidates()
 
 
-def test_entering_candidates_are_the_negative_reduced_costs_and_the_rule_chooses_among_them():
+def test_entering_candidates_are_the_negative_reduced_costs():
     tableau = make_tableau((-1, 0, -2), ((1, 1, 1), 1))
     x1, _, x3, _ = tableau.variables
 
     assert tableau.entering_candidates() == (EnteringCandidate(x1, -1), EnteringCandidate(x3, -2))
-    assert tableau.entering_variable(bland_rule) == x1
-    assert tableau.entering_variable(dantzig_rule) == x3
 
 
-def test_leaving_candidates_ignore_non_positive_pivots_and_the_rule_chooses_among_them():
-    tableau = make_tableau((-1,), ((2,), 8), ((1,), 3), ((0,), 0), ((-2,), 1))
+def test_leaving_candidates_have_a_positive_pivot_and_a_non_negative_rhs():
+    tableau = make_tableau((-1,), ((2,), 8), ((1,), 0), ((0,), 0), ((-2,), 1), ((1,), -3))
     x, s1, s2, *_ = tableau.variables
-    first, second = LeavingCandidate(s1, 2, 8), LeavingCandidate(s2, 1, 3)
 
-    assert tableau.leaving_candidates(x) == (first, second)
-    assert tableau.leaving_variable(x, minimum_ratio_rule) == second
-    assert tableau.leaving_variable(x, lambda candidates: candidates[0]) == first
-
-
-def test_leaving_variable_accepts_a_degenerate_pivot_and_breaks_ratio_ties_by_variable_order():
-    tableau = make_tableau((-1,), ((2,), 0), ((1,), 0))
-    x, s1, _ = tableau.variables
-
-    assert tableau.leaving_variable(x, minimum_ratio_rule) == LeavingCandidate(s1, 2, 0)
-
-
-def test_unbounded_directions_are_the_entering_variables_that_can_grow_forever():
-    tableau = make_tableau((-1, -2, 0), ((1, 0, 1), 1), ((0, -1, 0), 2))
-    x2 = tableau.variables[1]
-
-    # x1 can enter too, but it still has an eligible pivot in the first row
-    assert tableau.unbounded_directions() == (x2,)
-    with pytest.raises(ValueError, match="unbounded"):
-        tableau.leaving_variable(x2, minimum_ratio_rule)
+    assert tableau.leaving_candidates(x) == (LeavingCandidate(s1, 2, 8), LeavingCandidate(s2, 1, 0))
 
 
 def test_pivot_returns_the_transformed_tableau_without_mutating_the_original():
@@ -195,7 +164,6 @@ def test_lp_problem_to_tableau_integration_preserves_variable_and_constraint_ali
         TableauRow((Fraction(1), Fraction(1), Fraction(1), Fraction(0)), Fraction(400), var("sl0", VarKind.SLACK)),
         TableauRow((Fraction(2), Fraction(1), Fraction(0), Fraction(1)), Fraction(5), var("sl1", VarKind.SLACK)),
     )
-    assert tuple(tableau.entering_candidate_variables()) == (x1, x2)
     assert str(tableau) == (
         "    |    x1  x2  sl0  sl1\n"
         "7/2 | -10/3  -3    0    0\n"

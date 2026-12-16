@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from visualsimplex.value_objects import Constraint, ConstraintSense, Expression, Objective, OptimizationSense, Term, VarDomain, Variable
 from visualsimplex.lp_problem import CanonicalFormLPProblem, LPProblem
 from fractions import Fraction
-from visualsimplex.rules import EnteringCandidate, EnteringVariableRule, LeavingCandidate, LeavingVariableRule
+from visualsimplex.rules import EnteringCandidate, LeavingCandidate
 
 @dataclass(frozen=True)
 class TableauRow:
@@ -153,19 +153,19 @@ class Tableau:
 
 
     def get_value_for_basic_var(self, var : Variable) -> Fraction:
-        if not self.is_basic_variable(var):
-            raise ValueError(f'{var} is not a basic var in the following tableau: \n{self}')
-        return next(r.rhs for r in self._rows if r.basic_var == var)
+        return self.row_of(var).rhs
+
+    def row_of(self, basic_var : Variable) -> TableauRow:
+        '''Return the row resolved by the given basic variable.'''
+        if not self.is_basic_variable(basic_var):
+            raise ValueError(f'{basic_var} is not a basic variable in the following tableau:\n{self}')
+        return next(row for row in self._rows if row.basic_var == basic_var)
 
     def is_feasible_basis(self) -> bool:
         return all(r.rhs >= 0 for r in self._rows)
 
     def is_optimal_basis(self) -> bool:
         return self.is_feasible_basis() and all(c >= Fraction(0) for c in self._reduced_cost_coefficients)
-
-    def _require_feasible_basis(self):
-        if not self.is_feasible_basis():
-            raise ValueError('primal-simplex rules require a feasible basis')
 
     def entering_candidates(self) -> Sequence[EnteringCandidate]:
         '''Return the variables that could enter the basis on the next pivot step, paired with their reduced cost.
@@ -174,58 +174,20 @@ class Tableau:
         objective. These are exactly the candidates an entering rule (e.g. Bland's or Dantzig's) chooses among; the
         tableau is optimal when this is empty. Requires a feasible basis.
         '''
-        self._require_feasible_basis()
+        if not self.is_feasible_basis():
+            raise ValueError('primal-simplex rules require a feasible basis')
         return tuple(EnteringCandidate(var, reduced_cost) for var, reduced_cost in self.reduced_costs if reduced_cost < 0)
 
-    def entering_candidate_variables(self) -> Iterator[Variable]:
-        '''Return just the variables from entering_candidates(), dropping their reduced cost.'''
-        return (candidate.var for candidate in self.entering_candidates())
-
-    def entering_variable(self, rule : EnteringVariableRule) -> Variable:
-        '''Choose an entering variable for a primal-simplex step on a feasible tableau.'''
-        candidates = self.entering_candidates()
-        entering = rule(candidates)
-        if entering not in (candidate.var for candidate in candidates):
-            raise ValueError('the entering-variable rule returned a variable that is not eligible')
-        return entering
-
     def leaving_candidates(self, entering : Variable) -> Sequence[LeavingCandidate]:
-        '''Return the candidates a leaving rule chooses among for a fixed entering variable on a feasible tableau.'''
-        self._require_feasible_basis()
+        '''Return the candidates a leaving rule chooses among for a fixed entering variable.
+
+        Only a positive pivot limits how much the entering variable can grow. Rows with a negative rhs, which exist only
+        during initialization, are excluded because they are already violated. On a feasible tableau, an entering
+        candidate without leaving candidates can grow forever: the problem is unbounded.
+        '''
         entering_index = self.get_var_index(entering)
         return tuple(LeavingCandidate(row.basic_var, row.coefficients[entering_index], row.rhs)
                      for row in self._rows if row.rhs >= 0 and row.coefficients[entering_index] > 0)
-
-    def leaving_variable(self, entering : Variable, rule : LeavingVariableRule) -> LeavingCandidate:
-        '''Choose a leaving variable that preserves feasibility during a primal-simplex step.'''
-        self._require_feasible_basis()
-        if entering not in self.entering_candidate_variables():
-            raise ValueError(f'{entering} is not a candidate entering variable in the following tableau:\n{self}')
-        candidates = self.leaving_candidates(entering)
-        if not candidates:
-            raise ValueError(f'{entering} has a negative reduced cost but no eligible pivot, the problem is unbounded!')
-
-        selected = rule(candidates)
-        if selected not in candidates:
-            raise ValueError('the leaving-variable rule returned a candidate that is not eligible')
-        return selected
-
-    def unbounded_directions(self) -> Sequence[Variable]:
-        '''Return the variables that can be improved without bound for the objective in this feasible tableau.
-
-        A variable qualifies when it is an entering candidate (negative reduced cost, so increasing it from 0
-        improves the objective) whose column has no positive coefficient in any row: no ratio test ever produces
-        a leaving variable for it, so nothing stops it from growing to infinity while every row stays feasible.
-        The tableau, and therefore the LP it represents, is unbounded exactly when this is non-empty.
-        '''
-        self._require_feasible_basis()
-        var_constraint_coeffs : Iterator[tuple[Variable, Iterator[Fraction]]] = ((var, self.get_constraints_coefficient(var)) for var in self.entering_candidate_variables())
-        return tuple(var for var, coeffs in var_constraint_coeffs if all(c <= Fraction(0) for c in coeffs))
-
-    def is_unbounded_problem(self) -> bool:
-        '''returns whether the problem represented by this tableau is unbounded, i.e. whether unbounded_directions()
-        is non-empty. An unbounded problem is feasible: this only asks about tableaus with a feasible basis.'''
-        return bool(self.unbounded_directions())
 
     def get_constraints_coefficient(self, var : Variable) -> Iterator[Fraction]:
         '''given a variable returns the coefficients of that variable for every constraint in the tableau'''
@@ -259,11 +221,9 @@ class Tableau:
             raise ValueError(f'{entering} is not part of this tableau variables')
         if entering in self._basic_vars:
             raise ValueError(f'{entering} must be a non-basic variable in the following tableau:\n{self}')
-        if leaving not in self._basic_vars:
-            raise ValueError(f'{leaving} is not a basic variable in the following tableau:\n{self}')
 
         entering_index = self.get_var_index(entering)
-        pivot_row = next(row for row in self._rows if row.basic_var == leaving)
+        pivot_row = self.row_of(leaving)
         pivot = pivot_row.coefficients[entering_index]
         if pivot == 0:
             raise ValueError('cannot pivot on a zero coefficient')
