@@ -3,7 +3,7 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from enum import Enum
 from visualsimplex.rules import EnteringCandidate, EnteringVariableRule, LeavingCandidate, LeavingVariableRule, ViolatedConstraintCandidate, ViolatedConstraintRule, bland_rule, choose, first_violated_constraint_rule, minimum_ratio_rule
-from visualsimplex.steps import PivotStep
+from visualsimplex.steps import InitializationPivotStep
 from visualsimplex.tableau import Tableau
 from visualsimplex.value_objects import Variable
 
@@ -23,15 +23,6 @@ def cycling_reason(tableau : Tableau) -> str:
     '''Explain why a run stopped on a basis it had already visited.'''
     basis = ', '.join(str(var) for var in basis_by_row(tableau))
     return f'the basis ({basis}) repeats an earlier one, so the pivot rules are cycling'
-
-
-@dataclass(frozen=True)
-class InitializationPivotStep(PivotStep):
-    violated_row_basic_var : Variable # basic variable used to identify the violated row being repaired
-
-    @property
-    def description(self) -> str:
-        return 'initialization pivot step'
 
 
 @dataclass(frozen=True)

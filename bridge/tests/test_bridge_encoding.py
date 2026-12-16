@@ -46,6 +46,9 @@ def test_encode_report_lists_initialization_steps_before_optimization_steps():
     encoded = encode_report(SimplexAlgorithm().solve_inequality_form(lp_problem))
 
     assert [step['phase'] for step in encoded['steps']] == ['initialization', 'optimization']
+    initialization, optimization = encoded['steps']
+    assert initialization['violated_row_basic_var']['symbol'] == 'sl0'
+    assert optimization['violated_row_basic_var'] is None
     assert encoded['status'] == 'optimal'
     assert encoded['termination_reason']
 

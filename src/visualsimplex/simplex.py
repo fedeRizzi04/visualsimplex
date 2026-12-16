@@ -2,10 +2,10 @@ from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from enum import Enum
 from itertools import chain
-from visualsimplex.initialization import BalinskiGomoryInitializer, InitializationPivotStep, InitializationResult, InitializationStatus, InitializationStrategy, basis_by_row, cycling_reason
+from visualsimplex.initialization import BalinskiGomoryInitializer, InitializationResult, InitializationStatus, InitializationStrategy, basis_by_row, cycling_reason
 from visualsimplex.lp_problem import CanonicalFormLPProblem, LPProblem
 from visualsimplex.rules import EnteringCandidate, EnteringVariableRule, LeavingCandidate, LeavingVariableRule, bland_rule, choose, minimum_ratio_rule
-from visualsimplex.steps import PivotStep
+from visualsimplex.steps import InitializationPivotStep, PivotStep
 from visualsimplex.tableau import Tableau
 from visualsimplex.value_objects import Variable
 
@@ -26,14 +26,6 @@ FAILED_INITIALIZATION_STATUS = {
 '''Outcome of the whole execution when the initialization does not reach a feasible basis.'''
 
 
-class SimplexPivotStep(PivotStep):
-    '''Description of one pivot performed during primal-simplex optimization.'''
-
-    @property
-    def description(self) -> str:
-        return 'primal-simplex pivot step'
-
-
 @dataclass(frozen=True)
 class SimplexReport:
     '''Structured report of initialization, optimization and the final mathematical outcome.
@@ -48,7 +40,7 @@ class SimplexReport:
     canonical_problem : CanonicalFormLPProblem
     initial_tableau : Tableau
     initialization_steps : Sequence[InitializationPivotStep]
-    optimization_steps : Sequence[SimplexPivotStep]
+    optimization_steps : Sequence[PivotStep]
     status : SimplexStatus
     termination_reason : str
     unbounded_direction : Variable | None = None
@@ -96,7 +88,7 @@ class SimplexAlgorithm:
         canonical_problem = problem.from_inequality_form_to_canonical_form()
         initial_tableau = Tableau.from_canonical_form(canonical_problem)
         initialization = self._initialize(initial_tableau)
-        optimization_steps : list[SimplexPivotStep] = []
+        optimization_steps : list[PivotStep] = []
 
         def finish(status : SimplexStatus, reason : str, unbounded_direction : Variable | None = None) -> SimplexReport:
             return SimplexReport(problem, canonical_problem, initial_tableau, initialization.steps, optimization_steps, status, reason, unbounded_direction)
@@ -132,11 +124,11 @@ class SimplexAlgorithm:
             return InitializationResult(tableau, (), InitializationStatus.FEASIBLE, 'the starting basis is already feasible')
         return self._initialization_strategy.run(tableau)
 
-    def perform_pivot(self, tableau : Tableau, entering : Variable, leaving : Variable, *, entering_candidates : Iterable[EnteringCandidate] = (), leaving_candidates : Iterable[LeavingCandidate] = ()) -> SimplexPivotStep:
+    def perform_pivot(self, tableau : Tableau, entering : Variable, leaving : Variable, *, entering_candidates : Iterable[EnteringCandidate] = (), leaving_candidates : Iterable[LeavingCandidate] = ()) -> PivotStep:
         '''Perform and describe any algebraically valid pivot, even one that the selection rules would not choose.
 
         The candidates are the alternatives the pivot was chosen among: they are empty when no rule selected it.
         '''
         after = tableau.pivot(entering, leaving)
         pivot = tableau.row_of(leaving).coefficients[tableau.get_var_index(entering)]
-        return SimplexPivotStep(tableau, entering_candidates, entering, leaving_candidates, leaving, pivot, after)
+        return PivotStep(tableau, entering_candidates, entering, leaving_candidates, leaving, pivot, after)
