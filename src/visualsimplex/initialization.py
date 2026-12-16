@@ -117,7 +117,7 @@ class BalinskiGomoryInitializer(InitializationStrategy):
         if leaving_candidates:
             leaving = choose(self.leaving_rule, leaving_candidates)
         else: # no feasible row limits the entering variable, so it can grow until the violated row itself is satisfied
-            leaving = LeavingCandidate(violated_var, entering.reduced_cost, violated_row.rhs)
+            leaving = LeavingCandidate(violated_var, entering.coeff, violated_row.rhs)
             leaving_candidates = (leaving,)
 
         after = tableau.pivot(entering.var, leaving.var)

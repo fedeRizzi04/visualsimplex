@@ -53,7 +53,8 @@ export interface Tableau {
 
 export interface EnteringCandidate {
   var: Variable
-  reduced_cost: Fraction
+  /** The reduced cost during optimization, the coefficient in the violated row during initialization. */
+  coeff: Fraction
 }
 
 export interface LeavingCandidate {

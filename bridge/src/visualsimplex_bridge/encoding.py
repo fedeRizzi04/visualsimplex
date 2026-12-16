@@ -22,7 +22,7 @@ def encode_variable(variable : Variable) -> Json:
 
 
 def encode_entering_candidate(candidate : EnteringCandidate) -> Json:
-    return {'var': encode_variable(candidate.var), 'reduced_cost': encode_fraction(candidate.reduced_cost)}
+    return {'var': encode_variable(candidate.var), 'coeff': encode_fraction(candidate.coeff)}
 
 
 def encode_leaving_candidate(candidate : LeavingCandidate) -> Json:

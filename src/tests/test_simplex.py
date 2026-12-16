@@ -66,7 +66,7 @@ def test_optimization_steps_record_the_candidates_each_choice_was_made_among():
     step = report.optimization_steps[0]
 
     assert tuple(candidate.var for candidate in step.entering_candidates) == (x1, x2)
-    assert tuple(candidate.reduced_cost for candidate in step.entering_candidates) == (Fraction(-3), Fraction(-2))
+    assert tuple(candidate.coeff for candidate in step.entering_candidates) == (Fraction(-3), Fraction(-2))
     assert step.entering == x1
     assert tuple(candidate.var.symbol for candidate in step.leaving_candidates) == ('sl0', 'sl1')
     assert tuple(candidate.ratio for candidate in step.leaving_candidates) == (Fraction(4), Fraction(6))

@@ -23,7 +23,7 @@ def test_encode_candidates_carry_the_numbers_a_client_shows_next_to_each_option(
     entering = encode_entering_candidate(EnteringCandidate(x, Fraction(-3)))
     leaving = encode_leaving_candidate(LeavingCandidate(x, Fraction(2), Fraction(8)))
 
-    assert entering == {'var': {'symbol': 'x', 'kind': 'original'}, 'reduced_cost': encode_fraction(Fraction(-3))}
+    assert entering == {'var': {'symbol': 'x', 'kind': 'original'}, 'coeff': encode_fraction(Fraction(-3))}
     assert leaving['ratio'] == encode_fraction(Fraction(4))
     assert (leaving['pivot'], leaving['rhs']) == (encode_fraction(Fraction(2)), encode_fraction(Fraction(8)))
 

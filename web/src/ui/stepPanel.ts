@@ -6,6 +6,12 @@ const PHASE_LABEL: Record<Step['phase'], string> = {
   optimization: 'Optimization',
 }
 
+/** What makes a variable eligible to enter: a negative coefficient, read from a different row in each phase. */
+const ENTERING_COEFF_LABEL: Record<Step['phase'], string> = {
+  initialization: 'Coefficient in the violated row',
+  optimization: 'Reduced cost',
+}
+
 const STATUS_LABEL: Record<Report['status'], string> = {
   optimal: 'Optimal solution found',
   unbounded: 'Unbounded problem',
@@ -26,9 +32,9 @@ export function stepPanel(step: Step, stepNumber: number, totalSteps: number): H
     el('div', { class: 'candidate-columns' }, [
       candidateTable(
         'Can enter the basis',
-        ['Variable', 'Reduced cost'],
+        ['Variable', ENTERING_COEFF_LABEL[step.phase]],
         step.entering_candidates,
-        (candidate) => [candidate.var.symbol, candidate.reduced_cost.text],
+        (candidate) => [candidate.var.symbol, candidate.coeff.text],
         (candidate) => candidate.var.symbol === step.entering.symbol,
       ),
       candidateTable(

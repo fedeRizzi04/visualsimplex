@@ -16,24 +16,24 @@ def choose[Candidate](rule : Callable[[Sequence[Candidate]], Candidate], candida
 @dataclass(frozen=True)
 class EnteringCandidate:
     var : Variable
-    reduced_cost : Fraction
+    coeff : Fraction # in the reference row: the reduced cost during optimization, the violated-row coefficient during initialization
 
 EnteringVariableRule = Callable[[Iterable[EnteringCandidate]], EnteringCandidate]
 '''Rule for choosing which candidate variable enters the basis according to its coefficient in a reference row. The reference row is the objective row during primal-simplex optimization or a violated-constraint row during initialization. The rule must return one of the provided candidates.'''
 
 def bland_rule(candidates : Iterable[EnteringCandidate]) -> EnteringCandidate:
-    '''Bland rule: the first candidate with negative reduced cost'''
+    '''Bland rule: the first candidate with a negative coefficient'''
     try: 
-        return next(c for c in candidates if c.reduced_cost < Fraction(0))
+        return next(c for c in candidates if c.coeff < Fraction(0))
     except StopIteration as e:
-        raise ValueError('no candidates provided with negative reduced costs') from e
+        raise ValueError('no candidates provided with negative coefficients') from e
 
 def dantzig_rule(candidates : Iterable[EnteringCandidate]) -> EnteringCandidate:
-    '''Dantzig rule: the candidate with the minimum reduced cost from ones with negative reduced cost'''
+    '''Dantzig rule: the candidate with the most negative coefficient'''
     try: 
-        return min((c for c in candidates if c.reduced_cost < Fraction(0)), key=lambda c: c.reduced_cost)
+        return min((c for c in candidates if c.coeff < Fraction(0)), key=lambda c: c.coeff)
     except ValueError as e :
-        raise ValueError('no candidates provided with negative reduced costs') from e
+        raise ValueError('no candidates provided with negative coefficients') from e
 
 # leaving variable rules (from basic to non basic)
 
