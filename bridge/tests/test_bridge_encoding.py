@@ -29,7 +29,7 @@ def test_encode_candidates_carry_the_numbers_a_client_shows_next_to_each_option(
 
 
 def test_encode_tableau_aligns_every_coefficient_list_with_the_variable_order():
-    tableau = Tableau(problem().from_inequality_form_to_canonical_form())
+    tableau = Tableau.from_canonical_form(problem().from_inequality_form_to_canonical_form())
 
     encoded = encode_tableau(tableau, OptimizationSense.MAXIMIZE)
 

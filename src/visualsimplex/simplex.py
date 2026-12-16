@@ -88,7 +88,7 @@ class SimplexAlgorithm:
             raise ValueError('solve_inequality_form requires every constraint to be an inequality')
 
         canonical_problem = problem.from_inequality_form_to_canonical_form()
-        initial_tableau = Tableau(canonical_problem)
+        initial_tableau = Tableau.from_canonical_form(canonical_problem)
         current = initial_tableau
         initialization_steps : Sequence[InitializationPivotStep] = ()
 

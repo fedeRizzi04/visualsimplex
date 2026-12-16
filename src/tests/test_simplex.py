@@ -79,7 +79,7 @@ def test_perform_pivot_records_no_candidates_when_no_rule_selected_the_pivot():
         (Term(x, Fraction(1)),),
         (Constraint(Expression((Term(x, Fraction(1)),)), Fraction(4), ConstraintSense.LE),),
     )
-    tableau = Tableau(lp_problem.from_inequality_form_to_canonical_form())
+    tableau = Tableau.from_canonical_form(lp_problem.from_inequality_form_to_canonical_form())
     leaving = next(iter(tableau.basic_variables))
 
     step = SimplexAlgorithm().perform_pivot(tableau, x, leaving)
@@ -167,7 +167,7 @@ def test_perform_pivot_does_not_require_the_entering_variable_to_be_a_simplex_ca
         (Term(x, Fraction(1)),),
         (Constraint(Expression((Term(x, Fraction(1)),)), Fraction(4), ConstraintSense.LE),),
     )
-    tableau = Tableau(lp_problem.from_inequality_form_to_canonical_form())
+    tableau = Tableau.from_canonical_form(lp_problem.from_inequality_form_to_canonical_form())
     leaving = next(iter(tableau.basic_variables))
 
     step = SimplexAlgorithm().perform_pivot(tableau, x, leaving)

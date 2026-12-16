@@ -1,7 +1,7 @@
 from __future__ import annotations
 from collections.abc import Iterable, Iterator, Sequence, Set
 from dataclasses import dataclass
-from visualsimplex.value_objects import Constraint, ConstraintSense, Expression, Objective, OptimizationSense, Term, Variable
+from visualsimplex.value_objects import Constraint, ConstraintSense, Expression, Objective, OptimizationSense, Term, VarDomain, Variable
 from visualsimplex.lp_problem import CanonicalFormLPProblem, LPProblem
 from fractions import Fraction
 from visualsimplex.rules import EnteringCandidate, EnteringVariableRule, LeavingCandidate, LeavingVariableRule
@@ -61,30 +61,6 @@ def _update_row_coeffs_after_pivot(row_coeffs : Iterable[Fraction], normalized_p
             for row_coefficient, pivot_row_coefficient in zip(row_coeffs, normalized_pivot_row_coeffs))
 
 
-def _tableau_to_canonical_form_problem(variables : Iterable[Variable], reduced_cost_coeffs : Iterable[Fraction], rows : Iterable[TableauRow]) -> CanonicalFormLPProblem:
-    '''builds the canonical-form LP problem represented by tableau variables, reduced costs and rows'''
-    variables = tuple(variables)
-    reduced_cost_coeffs = tuple(reduced_cost_coeffs)
-    rows = tuple(rows)
-    basic_vars = frozenset(row.basic_var for row in rows)
-    non_basic_vars = frozenset(variables) - basic_vars
-
-    objective_terms : list[Term] = []
-    for var, coefficient in zip(variables, reduced_cost_coeffs):
-        if var in non_basic_vars:
-            objective_terms.append(Term(var, coefficient))
-    objective = Objective(Expression(objective_terms), OptimizationSense.MINIMIZE)
-
-    constraints : list[Constraint] = []
-    for row in rows:
-        terms = []
-        for var, coefficient in zip(variables, row.coefficients):
-            terms.append(Term(var, coefficient))
-        constraints.append(Constraint(Expression(terms), row.rhs, ConstraintSense.EQ))
-
-    return CanonicalFormLPProblem(LPProblem(objective, constraints), basic_vars, non_basic_vars)
-
-
 class Tableau:
 
 
@@ -94,28 +70,38 @@ class Tableau:
     # tuple (2, 0, 1, 0, -1) represent a reduced cost of 2 for x1, of 0 for x2, etc...
     # The same must be true even for constraint tuples
 
-    def __init__(self, lp_problem : CanonicalFormLPProblem, objective_tableau_coeff : Fraction = Fraction(0)): 
-        self._basic_vars : frozenset[Variable] = frozenset(lp_problem.basic_vars)
-        self._objective_tableau_coeff : Fraction = objective_tableau_coeff 
-        self._variables : tuple[Variable, ...] = tuple(sorted(lp_problem.basic_vars | lp_problem.non_basic_vars))
+    def __init__(self, variables : Iterable[Variable], reduced_costs : Iterable[Fraction], rows : Iterable[TableauRow], objective_tableau_coeff : Fraction = Fraction(0)):
+        self._variables : tuple[Variable, ...] = tuple(variables)
+        self._reduced_cost_coefficients : tuple[Fraction, ...] = tuple(reduced_costs)
+        self._rows : tuple[TableauRow, ...] = tuple(rows)
+        self._basic_vars : frozenset[Variable] = frozenset(row.basic_var for row in self._rows)
+        self._objective_tableau_coeff : Fraction = objective_tableau_coeff
+        self._validate()
 
-        obj_expr = lp_problem.problem.objective.expr
-        self._reduced_cost_coefficients : tuple[Fraction, ...] = tuple(self._build_reduced_costs_coefficients(obj_expr))
-        constraints = iter(lp_problem.problem)
-        self._rows : tuple[TableauRow, ...] = tuple(self._build_tableau_rows(constraints))
+    def _validate(self):
+        # Bland's rule prevents cycling only if entering and leaving variables are compared in the same, natural, order
+        if self._variables != tuple(sorted(set(self._variables))):
+            raise ValueError('the variables of a tableau must be distinct and in natural order')
+        if any(var.domain is not VarDomain.NON_NEGATIVE for var in self._variables):
+            raise ValueError('the variables of a tableau must be non-negative')
+        if any(len(coefficients) != len(self._variables) for coefficients in (self._reduced_cost_coefficients, *(row.coefficients for row in self._rows))):
+            raise ValueError('a tableau must have one coefficient per variable in the reduced costs and in every row')
+        for i, row in enumerate(self._rows):
+            column = tuple(self.get_constraints_coefficient(row.basic_var))
+            if column != tuple(int(i == j) for j in range(len(self._rows))) or self._reduced_cost_coefficients[self.get_var_index(row.basic_var)] != 0:
+                raise ValueError(f'the column of the basic variable {row.basic_var} must be 1 in its own row and 0 elsewhere')
 
-    def _build_reduced_costs_coefficients(self, objective_expr : Expression) -> Iterator[Fraction]:
-        return (objective_expr.coefficient_of(var) for var in self._variables)
-
-    def _build_tableau_rows(self, constraints : Iterable[Constraint]) -> Sequence[TableauRow]:
-        rows : list[TableauRow] = []
-        for c in constraints: 
-            expr : Expression = c.expr
-            rhs : Fraction = c.rhs
-            coefficients : tuple[Fraction, ...] = tuple(expr.coefficient_of(v) for v in self._variables)
-            basic_var : Variable = _get_basic_var(expr, self._basic_vars)
-            rows.append(TableauRow(coefficients, rhs, basic_var))
-        return tuple(rows)
+    @classmethod
+    def from_canonical_form(cls, canonical_problem : CanonicalFormLPProblem, objective_tableau_coeff : Fraction = Fraction(0)) -> Tableau:
+        '''Build the tableau that represents a canonical-form problem, with its variables in natural order.'''
+        variables = tuple(sorted(canonical_problem.basic_vars | canonical_problem.non_basic_vars))
+        objective_expr = canonical_problem.problem.objective.expr
+        reduced_costs = tuple(objective_expr.coefficient_of(var) for var in variables)
+        rows = tuple(TableauRow(tuple(constraint.expr.coefficient_of(var) for var in variables),
+                                constraint.rhs,
+                                _get_basic_var(constraint.expr, canonical_problem.basic_vars))
+                     for constraint in canonical_problem.problem)
+        return cls(variables, reduced_costs, rows, objective_tableau_coeff)
 
 
     @property
@@ -297,11 +283,19 @@ class Tableau:
         objective_factor = self._reduced_cost_coefficients[entering_index]
         new_objective_coefficients = tuple(_update_row_coeffs_after_pivot(self._reduced_cost_coefficients, normalized_coefficients, objective_factor))
         new_objective_tableau_coeff = self._objective_tableau_coeff - objective_factor * normalized_rhs
-        problem = _tableau_to_canonical_form_problem(self._variables, new_objective_coefficients, new_rows)
-        return Tableau(problem, new_objective_tableau_coeff)
+        return Tableau(self._variables, new_objective_coefficients, new_rows, new_objective_tableau_coeff)
 
     def to_canonical_form_problem(self) -> CanonicalFormLPProblem:
-        return _tableau_to_canonical_form_problem(self._variables, self._reduced_cost_coefficients, self._rows)
+        '''Write this tableau back as the canonical-form LP problem it represents.
+
+        The objective value reached so far (objective_tableau_value) is not part of the result, because an
+        Objective has no constant term.
+        '''
+        objective_terms = (Term(var, cost) for var, cost in self.reduced_costs if var not in self._basic_vars)
+        objective = Objective(Expression(objective_terms), OptimizationSense.MINIMIZE)
+        constraints = tuple(Constraint(Expression(Term(var, coefficient) for var, coefficient in zip(self._variables, row.coefficients)), row.rhs, ConstraintSense.EQ)
+                            for row in self._rows)
+        return CanonicalFormLPProblem(LPProblem(objective, constraints), self._basic_vars, frozenset(self._variables) - self._basic_vars)
 
     def __str__(self) -> str:
         objective_coefficient = self.objective_tableau_value
