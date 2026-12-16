@@ -1,17 +1,19 @@
-// Builds the Python wheels the browser installs and records their exact filenames in a manifest.
+// Builds the Python wheels the browser installs and records where they are in src/runtime/wheels.json.
 //
-// The manifest exists because a wheel filename carries its version: without it the app would have to hardcode
-// "0.1.0" in TypeScript and would silently load a stale wheel at the first version bump. `npm run build` calls this
-// first, so a deploy can never ship a frontend and a wheel that disagree.
+// The wheels go in a directory named after their content, because their filenames only change at a version bump: at a
+// fixed URL the browser could keep serving a cached wheel to a newer frontend. The frontend imports wheels.json, so
+// the paths are part of the bundle itself and each build can only ever load the wheels it was built with.
 
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const workspaceRoot = resolve(webRoot, '..')
 const outputDirectory = join(webRoot, 'public', 'wheels')
+const manifestPath = join(webRoot, 'src', 'runtime', 'wheels.json')
 
 function findWheel(prefix) {
   const matches = readdirSync(outputDirectory).filter((name) => name.startsWith(prefix) && name.endsWith('.whl'))
@@ -29,11 +31,21 @@ execFileSync('uv', ['build', '--all-packages', '--wheel', '--out-dir', outputDir
   stdio: 'inherit',
 })
 
-// The bridge is installed with deps=False against this manifest, so the library must be listed first.
+const library = findWheel('visualsimplex-')
+const bridge = findWheel('visualsimplex_bridge-')
+
+const hash = createHash('sha256')
+for (const wheel of [library, bridge]) hash.update(readFileSync(join(outputDirectory, wheel)))
+const version = hash.digest('hex').slice(0, 12)
+
+mkdirSync(join(outputDirectory, version))
+for (const wheel of [library, bridge]) renameSync(join(outputDirectory, wheel), join(outputDirectory, version, wheel))
+
+// Paths are relative to the root the app is served from.
 const manifest = {
-  library: findWheel('visualsimplex-'),
-  bridge: findWheel('visualsimplex_bridge-'),
+  library: `wheels/${version}/${library}`,
+  bridge: `wheels/${version}/${bridge}`,
 }
-writeFileSync(join(outputDirectory, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`)
+writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
 
 console.log(`wheels ready: ${manifest.library}, ${manifest.bridge}`)
