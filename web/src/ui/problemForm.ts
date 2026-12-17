@@ -1,6 +1,19 @@
 import type { ConstraintSense, OptimizationSense, ProblemSpec, Rule, Rules } from '../model/types'
 import { el, replaceChildren } from './dom'
 
+/** Two variables, so it is also drawn in the plane, and a "≥" the origin violates, so both phases show up there. */
+const PLANE_EXAMPLE: Omit<ProblemSpec, 'entering_rule' | 'leaving_rule'> = {
+  sense: 'max',
+  variables: ['x1', 'x2'],
+  objective: ['1', '2'],
+  constraints: [
+    { coefficients: ['-1', '2'], sense: '<=', rhs: '8' },
+    { coefficients: ['1', '1'], sense: '<=', rhs: '10' },
+    { coefficients: ['1', '0'], sense: '<=', rhs: '7' },
+    { coefficients: ['1', '1'], sense: '>=', rhs: '2' },
+  ],
+}
+
 export interface ProblemFormOptions {
   rules: Rules
   initial: ProblemSpec
@@ -75,6 +88,11 @@ export function problemForm({ rules, initial, onSolve }: ProblemFormOptions): HT
     restructure((spec) => ({ ...spec, constraints: without(spec.constraints, index) }))
   }
 
+  /** Keeps the rules the student picked: only the problem is replaced. */
+  function loadPlaneExample(): void {
+    restructure((spec) => ({ ...PLANE_EXAMPLE, entering_rule: spec.entering_rule, leaving_rule: spec.leaving_rule }))
+  }
+
   function render(): void {
     variableInputs = draft.variables.map((symbol) => textInput(symbol, 'symbol'))
     objectiveInputs = draft.objective.map((coefficient) => textInput(coefficient, 'coefficient'))
@@ -126,6 +144,7 @@ export function problemForm({ rules, initial, onSolve }: ProblemFormOptions): HT
       el('div', { class: 'form-actions' }, [
         secondaryButton('+ variable', addVariable),
         secondaryButton('+ constraint', addConstraint),
+        secondaryButton('2D example', loadPlaneExample, 'Load a problem with two variables, which is also drawn in the plane'),
       ]),
       el('p', { class: 'note', text: 'All variables are ≥ 0. Coefficients accept decimals (0.5) and exact fractions (1/3).' }),
       el('div', { class: 'rule-pickers' }, [
@@ -183,8 +202,8 @@ function iconButton(glyph: string, title: string, onClick: () => void, disabled:
   return button
 }
 
-function secondaryButton(text: string, onClick: () => void): HTMLButtonElement {
-  const button = el('button', { class: 'secondary', text, onClick })
+function secondaryButton(text: string, onClick: () => void, title?: string): HTMLButtonElement {
+  const button = el('button', { class: 'secondary', text, title, onClick })
   button.type = 'button'
   return button
 }

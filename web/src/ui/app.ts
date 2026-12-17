@@ -1,7 +1,9 @@
+import { isPlanar, planeScene, type PlaneScene } from '../model/plane'
 import type { ProblemSpec, Report, Rules } from '../model/types'
 import { highlightFor, lastCursor, pendingStep, tableauAt, unboundedHighlight } from '../model/walkthrough'
 import type { SimplexEngine } from '../runtime/engine'
 import { el, replaceChildren } from './dom'
+import { planeView } from './planeView'
 import { problemForm } from './problemForm'
 import { outcomePanel, stepPanel } from './stepPanel'
 import { basisSummary, tableauView } from './tableauView'
@@ -9,7 +11,8 @@ import { basisSummary, tableauView } from './tableauView'
 type View =
   | { kind: 'idle' }
   | { kind: 'failed'; error: string }
-  | { kind: 'solved'; report: Report; cursor: number }
+  /** The scene is computed once per report, and only for two variables: the cursor just picks what to draw of it. */
+  | { kind: 'solved'; report: Report; cursor: number; scene: PlaneScene | null }
 
 const DEFAULT_PROBLEM: ProblemSpec = {
   sense: 'max',
@@ -57,7 +60,7 @@ export function mountApp(host: HTMLElement, engine: SimplexEngine): void {
       )
       return
     }
-    replaceChildren(results, ...walkthrough(view.report, view.cursor, move))
+    replaceChildren(results, ...walkthrough(view.report, view.cursor, view.scene, move))
   }
 
   const form = problemForm({
@@ -66,7 +69,7 @@ export function mountApp(host: HTMLElement, engine: SimplexEngine): void {
     onSolve: (spec) => {
       try {
         const outcome = engine.solve(spec)
-        show(outcome.ok ? { kind: 'solved', report: outcome.report, cursor: 0 } : { kind: 'failed', error: outcome.error })
+        show(outcome.ok ? solved(outcome.report) : { kind: 'failed', error: outcome.error })
       } catch (error) {
         // The bridge reports rejected problems as data, so reaching here means an unexpected bug: still tell the student.
         show({ kind: 'failed', error: `Unexpected error: ${error instanceof Error ? error.message : String(error)}` })
@@ -78,7 +81,11 @@ export function mountApp(host: HTMLElement, engine: SimplexEngine): void {
   renderResults()
 }
 
-function walkthrough(report: Report, cursor: number, move: (delta: number) => void): HTMLElement[] {
+function solved(report: Report): View {
+  return { kind: 'solved', report, cursor: 0, scene: isPlanar(report) ? planeScene(report) : null }
+}
+
+function walkthrough(report: Report, cursor: number, scene: PlaneScene | null, move: (delta: number) => void): HTMLElement[] {
   const tableau = tableauAt(report, cursor)
   const step = pendingStep(report, cursor)
   const total = lastCursor(report)
@@ -86,15 +93,16 @@ function walkthrough(report: Report, cursor: number, move: (delta: number) => vo
   // which case the column that made it unbounded takes the place of a pivot that was never performed.
   const highlight = step ? highlightFor(tableau, step) : report.unbounded_direction ? unboundedHighlight(tableau, report.unbounded_direction) : null
 
-  return [
-    el('section', { class: 'panel tableau-panel' }, [
-      el('header', { class: 'panel-header' }, [
-        el('h2', { text: cursor === 0 ? 'Initial tableau' : `Tableau after step ${cursor}` }),
-        navigation(cursor, total, move),
-      ]),
-      tableauView(tableau, highlight, report.sense),
-      basisSummary(tableau, report.sense),
+  const tableauPanel = el('section', { class: 'panel tableau-panel' }, [
+    el('header', { class: 'panel-header' }, [
+      el('h2', { text: cursor === 0 ? 'Initial tableau' : `Tableau after step ${cursor}` }),
+      navigation(cursor, total, move),
     ]),
+    tableauView(tableau, highlight, report.sense),
+    basisSummary(tableau, report.sense),
+  ])
+  return [
+    scene ? el('div', { class: 'side-by-side' }, [tableauPanel, planeView(report, scene, cursor)]) : tableauPanel,
     step ? stepPanel(step, cursor + 1, total) : outcomePanel(report),
   ]
 }

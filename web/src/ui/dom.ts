@@ -22,11 +22,27 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   if (options.text !== undefined) element.textContent = options.text
   if (options.title) element.title = options.title
   if (options.onClick) element.addEventListener('click', options.onClick)
+  appendChildren(element, children)
+  return element
+}
+
+/** `el` for SVG, whose elements only exist in their own namespace; every option is a plain attribute there. */
+export function svg<K extends keyof SVGElementTagNameMap>(
+  tag: K,
+  attributes: Record<string, string | number> = {},
+  children: Child[] = [],
+): SVGElementTagNameMap[K] {
+  const element = document.createElementNS('http://www.w3.org/2000/svg', tag)
+  for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, String(value))
+  appendChildren(element, children)
+  return element
+}
+
+function appendChildren(element: Element, children: Child[]): void {
   for (const child of children) {
     if (child === null || child === false) continue
     element.append(typeof child === 'string' ? document.createTextNode(child) : child)
   }
-  return element
 }
 
 export function replaceChildren(host: HTMLElement, ...children: Child[]): void {

@@ -440,6 +440,146 @@ button.primary {
   font-weight: 700;
 }
 
+/* Plane view: two variable problems only, next to the tableau when there is room for both. */
+
+.side-by-side {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+@media (min-width: 880px) {
+  .side-by-side {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+.plane {
+  display: block;
+  width: 100%;
+  max-width: 30rem;
+  height: auto;
+  margin-inline: auto;
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.plane-region {
+  fill: color-mix(in srgb, var(--pivot) 12%, transparent);
+}
+
+.plane-grid {
+  stroke: var(--border);
+  stroke-width: 0.5;
+}
+
+.plane-tick {
+  fill: var(--text-muted);
+  font-size: 9px;
+}
+
+.plane-axis-name {
+  fill: var(--text);
+  font-weight: 600;
+}
+
+/* Each line takes one color from `color`, so a highlight changes it once for the line, its hatches and its label. */
+.plane-line {
+  color: var(--text-muted);
+  stroke: currentColor;
+  stroke-width: 1.2;
+  fill: none;
+}
+
+.plane-line .plane-hatch {
+  stroke-width: 0.8;
+}
+
+/* A halo in the background color keeps a label readable where another line crosses it. */
+.plane-line text {
+  fill: currentColor;
+  stroke: var(--surface);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  font-size: 10px;
+}
+
+.plane-line.is-violated {
+  color: var(--danger);
+}
+
+.plane-line.is-entering {
+  color: var(--entering);
+}
+
+.plane-line.is-leaving {
+  color: var(--leaving);
+}
+
+.plane-line:is(.is-violated, .is-entering, .is-leaving) {
+  stroke-width: 2.4;
+}
+
+.plane-line:is(.is-violated, .is-entering, .is-leaving) text {
+  font-weight: 700;
+}
+
+.plane-level {
+  stroke: var(--pivot);
+  stroke-width: 1;
+  stroke-dasharray: 5 4;
+}
+
+.plane-objective,
+.plane-path,
+.plane-ray {
+  stroke: currentColor;
+  stroke-width: 1.5;
+  fill: none;
+}
+
+.plane-objective {
+  color: var(--pivot);
+}
+
+.plane-path {
+  color: var(--text);
+}
+
+.plane-ray {
+  color: var(--danger);
+  stroke-dasharray: 6 4;
+}
+
+.plane-head,
+.plane-objective text {
+  fill: currentColor;
+  stroke: none;
+}
+
+.plane-objective text {
+  font-style: italic;
+  font-weight: 700;
+}
+
+.plane-point {
+  fill: var(--text);
+}
+
+.plane-point.is-current {
+  fill: var(--pivot);
+  stroke: var(--surface);
+  stroke-width: 1.5;
+}
+
+.plane-point.is-infeasible {
+  fill: var(--surface);
+  stroke: var(--danger);
+  stroke-width: 1.5;
+}
+
 /* Steps */
 
 .phase {
