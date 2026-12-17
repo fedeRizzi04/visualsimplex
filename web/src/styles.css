@@ -467,6 +467,9 @@ button.primary {
 
 .plane-region {
   fill: color-mix(in srgb, var(--pivot) 12%, transparent);
+  stroke: color-mix(in srgb, var(--pivot) 45%, transparent);
+  stroke-width: 5;
+  stroke-linejoin: round;
 }
 
 .plane-grid {
@@ -506,16 +509,17 @@ button.primary {
   font-size: 10px;
 }
 
-.plane-line.is-violated {
-  color: var(--danger);
-}
-
 .plane-line.is-entering {
   color: var(--entering);
 }
 
 .plane-line.is-leaving {
   color: var(--leaving);
+}
+
+/* Last, so it wins when the violated line is also the one the point leaves, as the caption says. */
+.plane-line.is-violated {
+  color: var(--danger);
 }
 
 .plane-line:is(.is-violated, .is-entering, .is-leaving) {

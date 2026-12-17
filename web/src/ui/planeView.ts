@@ -1,6 +1,6 @@
-import { levelLine, samePoint, type PlaneLine, type PlaneScene, type Point } from '../model/plane'
+import { levelLine, samePoint, type PlaneLine, type PlanePoint, type PlaneScene, type Point } from '../model/plane'
 import type { Report, Step, Variable } from '../model/types'
-import { pendingStep, tableauAt } from '../model/walkthrough'
+import { pendingStep } from '../model/walkthrough'
 import { classes, el, svg } from './dom'
 
 /** Side of the square plot in SVG units. The margins around it hold the tick numbers and the names of the axes. */
@@ -22,7 +22,8 @@ export function planeView(report: Report, scene: PlaneScene, cursor: number): HT
   const step = pendingStep(report, cursor)
   const current = scene.points[cursor]!
   const at = toScreen(current)
-  const [xName, yName] = report.original_variables.map((variable) => variable.symbol)
+  const names = report.original_variables.map((variable) => variable.symbol)
+  const [xName, yName] = names
   const origin = toScreen({ x: 0, y: 0 })
   const width = SIZE + MARGIN.left + MARGIN.right
   const height = SIZE + MARGIN.top + MARGIN.bottom
@@ -30,11 +31,12 @@ export function planeView(report: Report, scene: PlaneScene, cursor: number): HT
   const improving = scene.improving && screenDirection(scene.improving)
   const level = levelLine(scene, current)
   const text = caption(scene, cursor, step)
+  const tickValues = ticks(scene)
 
   return el('section', { class: 'panel plane-panel' }, [
     el('header', { class: 'panel-header' }, [
       el('h2', { text: 'Plane view' }),
-      el('span', { class: 'counter', text: coordinates(report, cursor) }),
+      el('span', { class: 'counter', text: coordinates(names, current) }),
     ]),
     svg(
       'svg',
@@ -49,18 +51,18 @@ export function planeView(report: Report, scene: PlaneScene, cursor: number): HT
       [
         // A nested svg clips its content to the plot, so lines and hatches stop at its edges.
         svg('svg', { width: SIZE, height: SIZE }, [
-          scene.region.length > 2 ? svg('polygon', { class: 'plane-region', points: pointList(scene.region.map(toScreen)) }) : null,
-          ...grid(scene, toScreen),
+          region(scene, toScreen),
+          ...grid(tickValues, toScreen),
           ...scene.lines.map((line) => lineGroup(line, toScreen, step)),
           level &&
             svg('line', { class: 'plane-level', ...endpoints(toScreen(level.from), toScreen(level.to)) }, [
               title('Level line of the objective through the current point'),
             ]),
         ]),
-        ...tickNumbers(scene, toScreen),
+        ...tickNumbers(tickValues, toScreen),
         svg('text', { class: 'plane-axis-name', x: SIZE + 5, y: origin.y, 'dominant-baseline': 'middle' }, [xName!]),
         svg('text', { class: 'plane-axis-name', x: origin.x, y: -7, 'text-anchor': 'middle' }, [yName!]),
-        ...path(report, scene, cursor, toScreen),
+        ...path(names, scene, cursor, toScreen),
         ray &&
           svg('g', { class: 'plane-ray' }, [
             title('The objective improves forever along this direction'),
@@ -88,6 +90,14 @@ function projection({ viewport: { minX, minY, size } }: PlaneScene): (point: Poi
 function screenDirection(direction: Point): Point | null {
   const length = Math.hypot(direction.x, direction.y)
   return length < 1e-12 ? null : { x: direction.x / length, y: -direction.y / length }
+}
+
+/** Stroked too, so a region that is just a segment still shows; a single point gets a small dot of its own. */
+function region(scene: PlaneScene, toScreen: (point: Point) => Point): SVGElement | null {
+  const screen = scene.region.map(toScreen)
+  if (screen.length === 0) return null
+  if (screen.length === 1) return svg('circle', { class: 'plane-region', ...xy(screen[0]!, 'c'), r: 6 })
+  return svg('polygon', { class: 'plane-region', points: pointList(screen) })
 }
 
 /** The thin line, the hatch marks on its violated side and the symbol of the variable that is zero on it. */
@@ -128,16 +138,14 @@ function lineGroup(line: PlaneLine, toScreen: (point: Point) => Point, step: Ste
 }
 
 /** Faint lines at a round step, so coordinates can be read off the picture. */
-function grid(scene: PlaneScene, toScreen: (point: Point) => Point): SVGElement[] {
-  const { xs, ys } = ticks(scene)
+function grid({ xs, ys }: Ticks, toScreen: (point: Point) => Point): SVGElement[] {
   return [
     ...xs.map((x) => toScreen({ x, y: 0 }).x).map((sx) => svg('line', { class: 'plane-grid', ...endpoints({ x: sx, y: 0 }, { x: sx, y: SIZE }) })),
     ...ys.map((y) => toScreen({ x: 0, y }).y).map((sy) => svg('line', { class: 'plane-grid', ...endpoints({ x: 0, y: sy }, { x: SIZE, y: sy }) })),
   ]
 }
 
-function tickNumbers(scene: PlaneScene, toScreen: (point: Point) => Point): SVGElement[] {
-  const { xs, ys } = ticks(scene)
+function tickNumbers({ xs, ys }: Ticks, toScreen: (point: Point) => Point): SVGElement[] {
   const number = (value: number) => String(Number(value.toPrecision(12)))
   return [
     ...xs.map((x) => svg('text', { class: 'plane-tick', x: round(toScreen({ x, y: 0 }).x), y: SIZE + 14, 'text-anchor': 'middle' }, [number(x)])),
@@ -145,8 +153,13 @@ function tickNumbers(scene: PlaneScene, toScreen: (point: Point) => Point): SVGE
   ]
 }
 
+interface Ticks {
+  xs: number[]
+  ys: number[]
+}
+
 /** About six ticks per axis, at a step of 1, 2 or 5 times a power of ten. */
-function ticks({ viewport: { minX, minY, size } }: PlaneScene): { xs: number[]; ys: number[] } {
+function ticks({ viewport: { minX, minY, size } }: PlaneScene): Ticks {
   const rough = size / 6
   const power = 10 ** Math.floor(Math.log10(rough))
   const step = [1, 2, 5, 10].map((factor) => factor * power).find((candidate) => candidate >= rough)!
@@ -159,15 +172,15 @@ function ticks({ viewport: { minX, minY, size } }: PlaneScene): { xs: number[]; 
 }
 
 /** The basic solutions visited so far, joined in order; the infeasible ones of the initialization are hollow. */
-function path(report: Report, scene: PlaneScene, cursor: number, toScreen: (point: Point) => Point): SVGElement[] {
+function path(names: string[], scene: PlaneScene, cursor: number, toScreen: (point: Point) => Point): SVGElement[] {
   const visited = scene.points.slice(0, cursor + 1)
   const screen = visited.map(toScreen)
   const heads = screen.slice(1).flatMap((to, index) => {
     const from = screen[index]!
-    // A degenerate pivot does not move the point, so it has no direction to show.
-    if (samePoint(visited[index]!, visited[index + 1]!)) return []
-    const middle = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }
     const length = Math.hypot(to.x - from.x, to.y - from.y)
+    // No room for an arrowhead, or no direction to show at all after a degenerate pivot.
+    if (length < HEAD) return []
+    const middle = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }
     const direction = { x: (to.x - from.x) / length, y: (to.y - from.y) / length }
     return [arrowHead(plus(middle, direction, HEAD / 2), direction)]
   })
@@ -179,7 +192,7 @@ function path(report: Report, scene: PlaneScene, cursor: number, toScreen: (poin
         ...xy(screen[index]!, 'c'),
         r: index === cursor ? 5 : 3,
       },
-      [title(`${index === 0 ? 'Start' : `After step ${index}`}: ${coordinates(report, index)}${point.feasible ? '' : ', infeasible'}`)],
+      [title(`${index === 0 ? 'Start' : `After step ${index}`}: ${coordinates(names, point)}${point.feasible ? '' : ', infeasible'}`)],
     ),
   )
   return [svg('g', { class: 'plane-path' }, [svg('polyline', { points: pointList(screen) }), ...heads]), ...dots]
@@ -189,11 +202,15 @@ function caption(scene: PlaneScene, cursor: number, step: Step | null): string |
   // Past the last step only an unbounded run has something left to point at.
   if (!step) return scene.ray && 'Unbounded: the objective improves forever along the red arrow.'
   const violated = step.violated_row_basic_var && lineOf(scene, step.violated_row_basic_var)
+  const moves = !samePoint(scene.points[cursor]!, scene.points[cursor + 1]!)
   return [
-    violated ? `The point violates ${violated.label} (in red).` : null,
-    `${step.entering.symbol} enters: the point leaves the line ${lineName(scene, step.entering)}.`,
-    `${step.leaving.symbol} leaves: the point reaches the line ${lineName(scene, step.leaving)}.`,
-    samePoint(scene.points[cursor]!, scene.points[cursor + 1]!) ? 'Degenerate pivot: the basis changes, the point does not.' : null,
+    violated ? `The point violates ${violated.label}${violated.segment ? ' (in red)' : ', outside the picture'}.` : null,
+    ...(moves
+      ? [
+          `${step.entering.symbol} enters: the point leaves the line ${lineName(scene, step.entering)}.`,
+          `${step.leaving.symbol} leaves: the point reaches the line ${lineName(scene, step.leaving)}.`,
+        ]
+      : [`Degenerate pivot: ${step.entering.symbol} enters and ${step.leaving.symbol} leaves the basis, but the point does not move.`]),
   ]
     .filter(Boolean)
     .join(' ')
@@ -202,19 +219,16 @@ function caption(scene: PlaneScene, cursor: number, step: Step | null): string |
 /** The axes are better known by their equation, a constraint by the inequality the student wrote. */
 function lineName(scene: PlaneScene, variable: Variable): string {
   const line = lineOf(scene, variable)
-  return line && variable.kind !== 'original' ? `of ${line.label}` : `${variable.symbol} = 0`
+  const name = line && variable.kind !== 'original' ? `of ${line.label}` : `${variable.symbol} = 0`
+  return line && !line.segment ? `${name}, outside the picture` : name
 }
 
 function lineOf(scene: PlaneScene, variable: Variable): PlaneLine | undefined {
   return scene.lines.find((line) => line.variable.symbol === variable.symbol)
 }
 
-/** The exact point of a tableau, read from its basis: the non-basic variables are zero. */
-function coordinates(report: Report, cursor: number): string {
-  const basis = tableauAt(report, cursor).basis
-  const names = report.original_variables.map((variable) => variable.symbol)
-  const values = names.map((symbol) => basis.find((entry) => entry.var.symbol === symbol)?.value.text ?? '0')
-  return `(${names.join(', ')}) = (${values.join(', ')})`
+function coordinates(names: string[], point: PlanePoint): string {
+  return `(${names.join(', ')}) = (${point.texts.join(', ')})`
 }
 
 /** How far a ray from a point inside the plot travels before leaving it. */

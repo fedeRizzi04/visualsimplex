@@ -88,9 +88,11 @@ export function problemForm({ rules, initial, onSolve }: ProblemFormOptions): HT
     restructure((spec) => ({ ...spec, constraints: without(spec.constraints, index) }))
   }
 
-  /** Keeps the rules the student picked: only the problem is replaced. */
+  /** Keeps the rules the student picked: only the problem is replaced. Solved right away, so the results below
+   * never belong to the problem that was there before. */
   function loadPlaneExample(): void {
     restructure((spec) => ({ ...PLANE_EXAMPLE, entering_rule: spec.entering_rule, leaving_rule: spec.leaving_rule }))
+    onSolve(harvest())
   }
 
   function render(): void {
@@ -144,7 +146,7 @@ export function problemForm({ rules, initial, onSolve }: ProblemFormOptions): HT
       el('div', { class: 'form-actions' }, [
         secondaryButton('+ variable', addVariable),
         secondaryButton('+ constraint', addConstraint),
-        secondaryButton('2D example', loadPlaneExample, 'Load a problem with two variables, which is also drawn in the plane'),
+        secondaryButton('2D example', loadPlaneExample, 'Load and solve a problem with two variables, which is also drawn in the plane'),
       ]),
       el('p', { class: 'note', text: 'All variables are ≥ 0. Coefficients accept decimals (0.5) and exact fractions (1/3).' }),
       el('div', { class: 'rule-pickers' }, [

@@ -3,7 +3,8 @@
 // Every line in the picture is where one variable is zero: the axes are x1 = 0 and x2 = 0, a constraint's line is
 // where its slack is zero. The non-basic variables of a tableau are zero, so its basic solution is the point where
 // their lines meet, and each pivot moves from one intersection of lines to another. Geometry is done in plain floats
-// with a small tolerance; the exact fractions are only used for the labels.
+// with a small tolerance, on normalized vectors so that it does not depend on how a constraint is scaled; the exact
+// fractions are used for the labels and to tell whether a pivot moved the point.
 
 import type { Fraction, ProblemConstraint, Report, Tableau, Variable } from './types'
 import { columnOf, lastCursor, rowOf, tableauAt } from './walkthrough'
@@ -20,6 +21,8 @@ export interface Segment {
 
 /** A basic solution of the run. Infeasible ones come from the initialization. */
 export interface PlanePoint extends Point {
+  /** The exact coordinates as the tableau writes them, for the labels and for samePoint. */
+  texts: string[]
   feasible: boolean
 }
 
@@ -30,8 +33,9 @@ export interface Viewport {
   size: number
 }
 
-/** The line normal · p = offset. Normalized whatever the sense: the feasible side is normal · p ≤ offset, the
- * violated side (where the hatch marks go) is the one `normal` points to. */
+/** The line normal · p = offset, with a unit normal (zero for 0 ≤ b), so that excess is a distance. Oriented
+ * whatever the sense: the feasible side is normal · p ≤ offset, the violated side (where the hatch marks go) is the
+ * one `normal` points to. */
 interface HalfPlane {
   variable: Variable
   label: string
@@ -50,12 +54,12 @@ export interface PlaneScene {
   lines: PlaneLine[]
   /** The feasible region clipped to the viewport: empty when infeasible, possibly just a segment or a point. */
   region: Point[]
-  /** The objective's gradient for a max, its opposite for a min; null for a zero objective. */
+  /** The objective's gradient for a max, its opposite for a min, as a unit vector; null for a zero objective. */
   improving: Point | null
   /** The basic solution at every cursor: the path so far is points.slice(0, cursor + 1), and two equal consecutive
    * points (see samePoint) are a degenerate pivot, where the basis changes but the point does not. */
   points: PlanePoint[]
-  /** For an unbounded run, the direction along which its last point can move forever while improving. */
+  /** For an unbounded run, the unit direction along which its last point can move forever while improving. */
   ray: Point | null
 }
 
@@ -83,7 +87,7 @@ export function planeScene(report: Report): PlaneScene {
   if (ray) {
     // Reach along the ray as far again as the rest of the picture is wide, so the arrow has room to show.
     const last = points[points.length - 1]!
-    const reach = extent(shown) / Math.hypot(ray.x, ray.y)
+    const reach = extent(shown)
     shown.push({ x: last.x + ray.x * reach, y: last.y + ray.y * reach })
   }
   const viewport = squareAround(shown)
@@ -94,7 +98,7 @@ export function planeScene(report: Report): PlaneScene {
     viewport,
     lines: halfPlanes.map((line) => ({ ...line, segment: clipLine(line.normal, line.offset, viewport) })),
     region: clipRegion(viewport, halfPlanes),
-    improving: objective.some((c) => c !== 0) ? { x: sign * objective[0]!, y: sign * objective[1]! } : null,
+    improving: unit({ x: sign * objective[0]!, y: sign * objective[1]! }),
     points,
     ray,
   }
@@ -106,8 +110,9 @@ export function levelLine(scene: PlaneScene, through: Point): Segment | null {
   return normal && clipLine(normal, dot(normal, through), scene.viewport)
 }
 
-export function samePoint(a: Point, b: Point): boolean {
-  return Math.abs(a.x - b.x) < EPS && Math.abs(a.y - b.y) < EPS
+/** Exact, so a pivot that moves the point by a tiny amount is not mistaken for a degenerate one. */
+export function samePoint(a: PlanePoint, b: PlanePoint): boolean {
+  return a.texts.every((text, index) => text === b.texts[index])
 }
 
 function axis(variable: Variable, index: number): HalfPlane {
@@ -123,11 +128,13 @@ function constraintHalfPlane(constraint: ProblemConstraint, variables: Variable[
   const [a, b] = constraint.coefficients.map(value)
   const atMost = constraint.sense === '<='
   const sign = atMost ? 1 : -1
+  const length = Math.hypot(a!, b!)
   return {
     variable: constraint.slack,
     label: `${linearText(constraint.coefficients, variables)} ${atMost ? '≤' : '≥'} ${constraint.rhs.text}`,
-    normal: { x: sign * a!, y: sign * b! },
-    offset: sign * value(constraint.rhs),
+    normal: length > 0 ? { x: (sign * a!) / length, y: (sign * b!) / length } : { x: 0, y: 0 },
+    // 0 ≤ b has nothing to divide by: keeping just the sign of b decides it exactly, however small b is.
+    offset: length > 0 ? (sign * value(constraint.rhs)) / length : sign * Math.sign(constraint.rhs.numerator),
   }
 }
 
@@ -145,11 +152,9 @@ function linearText(coefficients: Fraction[], variables: Variable[]): string {
 
 /** Non-basic variables are zero, basic ones take their value from the basis. */
 function pointOf(tableau: Tableau, variables: Variable[]): PlanePoint {
-  const [x, y] = variables.map((variable) => {
-    const entry = tableau.basis.find((candidate) => candidate.var.symbol === variable.symbol)
-    return entry ? value(entry.value) : 0
-  })
-  return { x: x!, y: y!, feasible: tableau.is_feasible }
+  const coordinates = variables.map((variable) => tableau.basis.find((entry) => entry.var.symbol === variable.symbol)?.value)
+  const [x, y] = coordinates.map((coordinate) => (coordinate ? value(coordinate) : 0))
+  return { x: x!, y: y!, texts: coordinates.map((coordinate) => coordinate?.text ?? '0'), feasible: tableau.is_feasible }
 }
 
 /** Raising the entering variable by t moves each basic variable by -t times its entry in the entering column. */
@@ -163,7 +168,7 @@ function unboundedRay(report: Report): Point | null {
     const row = tableau.rows[rowOf(tableau, variable)]
     return row ? -value(row.coefficients[column]!) : 0
   })
-  return { x: x!, y: y! }
+  return unit({ x: x!, y: y! })
 }
 
 /** The intersections of two lines, axes included, that satisfy every constraint. */
@@ -241,9 +246,10 @@ function clipRegion(viewport: Viewport, halfPlanes: HalfPlane[]): Point[] {
       const a = excess(half, current)
       const b = excess(half, next)
       if (a <= EPS) clipped.push(current)
-      // The edge crosses the line: keep the crossing point.
+      // The edge crosses the line: keep the crossing point. Clamped to the edge, because a vertex kept within the
+      // tolerance may lie just past the line, and the crossing would then be extrapolated outside the edge.
       if ((a <= EPS) !== (b <= EPS)) {
-        const t = a / (a - b)
+        const t = Math.min(Math.max(a / (a - b), 0), 1)
         clipped.push({ x: current.x + t * (next.x - current.x), y: current.y + t * (next.y - current.y) })
       }
     })
@@ -254,14 +260,21 @@ function clipRegion(viewport: Viewport, halfPlanes: HalfPlane[]): Point[] {
 
 /** A vertex lying on a cutting line comes out twice, once kept and once as the crossing. */
 function withoutRepeats(polygon: Point[]): Point[] {
-  const kept = polygon.filter((point, index) => index === 0 || !samePoint(point, polygon[index - 1]!))
-  if (kept.length > 1 && samePoint(kept[0]!, kept[kept.length - 1]!)) kept.pop()
+  const close = (a: Point, b: Point) => Math.abs(a.x - b.x) < EPS && Math.abs(a.y - b.y) < EPS
+  const kept = polygon.filter((point, index) => index === 0 || !close(point, polygon[index - 1]!))
+  if (kept.length > 1 && close(kept[0]!, kept[kept.length - 1]!)) kept.pop()
   return kept
 }
 
-/** Positive on the violated side of a half-plane, zero on its line, negative on the strictly feasible side. */
+/** The signed distance from the line: positive on the violated side, negative on the strictly feasible side. */
 function excess(half: HalfPlane, point: Point): number {
   return dot(half.normal, point) - half.offset
+}
+
+/** Null for the zero vector, which has no direction. */
+function unit(vector: Point): Point | null {
+  const length = Math.hypot(vector.x, vector.y)
+  return length > 0 ? { x: vector.x / length, y: vector.y / length } : null
 }
 
 function dot(a: Point, b: Point): number {
