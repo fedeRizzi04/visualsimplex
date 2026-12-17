@@ -36,7 +36,7 @@ jobs:
       - name: Run tests
         run: |
           uv sync --locked --dev
-          uv run pytest
+          uv run pytest --cov --cov-report=json:coverage.json
 
       - name: Set up Node
         uses: actions/setup-node@v6
@@ -54,6 +54,17 @@ jobs:
       - name: Build the web app
         run: npm run build
         working-directory: web
+
+      # The README coverage badge is read by shields.io from this file, so it needs no external service.
+      - name: Publish coverage badge data
+        run: |
+          python - <<'EOF'
+          import json
+          percent = int(json.load(open('coverage.json'))['totals']['percent_covered_display'])
+          color = 'brightgreen' if percent >= 90 else 'yellow' if percent >= 75 else 'red'
+          badge = {'schemaVersion': 1, 'label': 'coverage', 'message': f'{percent}%', 'color': color}
+          json.dump(badge, open('web/dist/coverage.json', 'w'))
+          EOF
 
       - name: Configure Pages
         uses: actions/configure-pages@v6

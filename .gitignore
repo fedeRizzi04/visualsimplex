@@ -14,3 +14,4 @@ node_modules/
 coverage.xml
 htmlcov/
 pytest-coverage.txt
+coverage.json
