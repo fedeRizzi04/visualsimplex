@@ -1,18 +1,6 @@
+import { EXAMPLES, type Example } from '../model/examples'
 import type { ConstraintSense, OptimizationSense, ProblemSpec, Rule, Rules } from '../model/types'
 import { el, replaceChildren } from './dom'
-
-/** Two variables, so it is also drawn in the plane, and a "≥" the origin violates, so both phases show up there. */
-const PLANE_EXAMPLE: Omit<ProblemSpec, 'entering_rule' | 'leaving_rule'> = {
-  sense: 'max',
-  variables: ['x1', 'x2'],
-  objective: ['1', '2'],
-  constraints: [
-    { coefficients: ['-1', '2'], sense: '<=', rhs: '8' },
-    { coefficients: ['1', '1'], sense: '<=', rhs: '10' },
-    { coefficients: ['1', '0'], sense: '<=', rhs: '7' },
-    { coefficients: ['1', '1'], sense: '>=', rhs: '2' },
-  ],
-}
 
 export interface ProblemFormOptions {
   rules: Rules
@@ -88,10 +76,11 @@ export function problemForm({ rules, initial, onSolve }: ProblemFormOptions): HT
     restructure((spec) => ({ ...spec, constraints: without(spec.constraints, index) }))
   }
 
-  /** Keeps the rules the student picked: only the problem is replaced. Solved right away, so the results below
-   * never belong to the problem that was there before. */
-  function loadPlaneExample(): void {
-    restructure((spec) => ({ ...PLANE_EXAMPLE, entering_rule: spec.entering_rule, leaving_rule: spec.leaving_rule }))
+  /** The example's rules are loaded too, and it is solved right away, so the results below never belong to the
+   * problem that was there before. */
+  function loadExample(example: Example): void {
+    draft = example.spec
+    render()
     onSolve(harvest())
   }
 
@@ -110,6 +99,10 @@ export function problemForm({ rules, initial, onSolve }: ProblemFormOptions): HT
     replaceChildren(
       host,
       el('h2', { text: 'Problem' }),
+      el('div', { class: 'examples' }, [
+        el('span', { class: 'label', text: 'Examples' }),
+        ...EXAMPLES.map((example) => secondaryButton(example.label, () => loadExample(example), example.description)),
+      ]),
       el('div', { class: 'grid-scroll' }, [
         el('table', { class: 'problem-grid' }, [
           el('thead', {}, [
@@ -146,7 +139,6 @@ export function problemForm({ rules, initial, onSolve }: ProblemFormOptions): HT
       el('div', { class: 'form-actions' }, [
         secondaryButton('+ variable', addVariable),
         secondaryButton('+ constraint', addConstraint),
-        secondaryButton('2D example', loadPlaneExample, 'Load and solve a problem with two variables, which is also drawn in the plane'),
       ]),
       el('p', { class: 'note', text: 'All variables are ≥ 0. Coefficients accept decimals (0.5) and exact fractions (1/3).' }),
       el('div', { class: 'rule-pickers' }, [

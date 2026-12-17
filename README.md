@@ -22,6 +22,12 @@ Using the library can be hard for people not keen on programming (or simply time
 
 If a problem is unbounded or infeasible, or the chosen pivot rule cycles, an explanation is given as well. All the computations use exact fractions, so there are no rounding errors.
 
+For problems with two variables there is also a graphical view, next to the tableau. It shows how the basic solution moves in the plane while the simplex goes on. Every variable stands for a constraint, the non-negativity one for the original variables and its own constraint for every slack, so every line is named with its variable. At each step the entering variable tells which constraint the point leaves, and the leaving variable tells which constraint the point reaches (in a degenerate step the point does not move).
+
+![Plane view of a problem with two variables, the basic solution moves at every step](assets/plane.gif)
+
+There are also some examples that you can load with one click: 2D problems (also with initialization, degenerate, unbounded or infeasible) and Beale's example, where Dantzig's rule cycles.
+
 The web app currently presents the steps selected by the configured rules. Students cannot choose the next pivot themselves yet, although the Python library can perform any valid pivot. Interactive pivot selection is planned for a future version.
 
 ## The library

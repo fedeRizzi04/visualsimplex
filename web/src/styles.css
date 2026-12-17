@@ -240,6 +240,27 @@ button.primary {
   min-width: 12rem;
 }
 
+/* Ready-made problems: a wrapping row of small buttons, kept apart from the ones that edit the problem. */
+.examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+  margin: 0.6rem 0 0.9rem;
+}
+
+.examples .label {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  margin-right: 0.2rem;
+}
+
+.examples button {
+  padding: 0.2rem 0.65rem;
+  font-size: 0.85rem;
+  border-radius: 999px;
+}
+
 .form-actions {
   display: flex;
   gap: 0.5rem;
@@ -446,7 +467,6 @@ button.primary {
   display: grid;
   gap: var(--gap);
   grid-template-columns: minmax(0, 1fr);
-  align-items: start;
 }
 
 @media (min-width: 880px) {

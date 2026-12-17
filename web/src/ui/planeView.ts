@@ -32,6 +32,7 @@ export function planeView(report: Report, scene: PlaneScene, cursor: number): HT
   const level = levelLine(scene, current)
   const text = caption(scene, cursor, step)
   const tickValues = ticks(scene)
+  const lines = lineLayers(scene.lines, toScreen, step)
 
   return el('section', { class: 'panel plane-panel' }, [
     el('header', { class: 'panel-header' }, [
@@ -53,11 +54,12 @@ export function planeView(report: Report, scene: PlaneScene, cursor: number): HT
         svg('svg', { width: SIZE, height: SIZE }, [
           region(scene, toScreen),
           ...grid(tickValues, toScreen),
-          ...scene.lines.map((line) => lineGroup(line, toScreen, step)),
+          ...lines.drawings,
           level &&
             svg('line', { class: 'plane-level', ...endpoints(toScreen(level.from), toScreen(level.to)) }, [
               title('Level line of the objective through the current point'),
             ]),
+          ...lines.labels,
         ]),
         ...tickNumbers(tickValues, toScreen),
         svg('text', { class: 'plane-axis-name', x: SIZE + 5, y: origin.y, 'dominant-baseline': 'middle' }, [xName!]),
@@ -100,40 +102,113 @@ function region(scene: PlaneScene, toScreen: (point: Point) => Point): SVGElemen
   return svg('polygon', { class: 'plane-region', points: pointList(screen) })
 }
 
-/** The thin line, the hatch marks on its violated side and the symbol of the variable that is zero on it. */
-function lineGroup(line: PlaneLine, toScreen: (point: Point) => Point, step: Step | null): SVGElement | null {
-  if (!line.segment) return null
-  const from = toScreen(line.segment.from)
-  const to = toScreen(line.segment.to)
+/**
+ * Each line with the hatch marks on its violated side and, in a second list, the name of the variable that is zero
+ * on it. The labels are drawn after all the lines, so that no line covers one. A label goes near one end of its line,
+ * on the feasible side so it does not sit on the hatches; when that spot is taken by another label, it goes near the
+ * other end.
+ */
+function lineLayers(
+  lines: PlaneLine[],
+  toScreen: (point: Point) => Point,
+  step: Step | null,
+): { drawings: SVGElement[]; labels: SVGElement[] } {
+  const drawings: SVGElement[] = []
+  const labels: SVGElement[] = []
+  const taken: Box[] = []
+  for (const line of lines) {
+    if (!line.segment) continue
+    const from = toScreen(line.segment.from)
+    const to = toScreen(line.segment.to)
+    const violated = screenDirection(line.normal)!
+    const symbol = line.variable.symbol
+    const className = lineClass(line, step)
+    const tooltip = `${line.label} (${symbol} = 0 on this line)`
+    drawings.push(
+      svg('g', { class: className }, [
+        title(tooltip),
+        svg('line', endpoints(from, to)),
+        svg('path', { class: 'plane-hatch', d: hatchMarks(from, to, violated) }),
+      ]),
+    )
+    const ends = [labelSpot(to, from, violated, symbol), labelSpot(from, to, violated, symbol)]
+    const spot = ends.find((end) => !taken.some((box) => overlap(box, end.box))) ?? ends[0]!
+    taken.push(spot.box)
+    labels.push(
+      svg('g', { class: className }, [
+        title(tooltip),
+        svg('text', { ...xy(spot.at), 'text-anchor': spot.anchor, 'dominant-baseline': 'middle' }, [symbol]),
+      ]),
+    )
+  }
+  return { drawings, labels }
+}
+
+/** Slanted at 45° like in a textbook: half along the line, half towards the violated side. */
+function hatchMarks(from: Point, to: Point, violated: Point): string {
   const length = Math.hypot(to.x - from.x, to.y - from.y)
   const along = { x: (to.x - from.x) / length, y: (to.y - from.y) / length }
-  const violated = screenDirection(line.normal)!
-  // Slanted at 45° like in a textbook: half along the line, half towards the violated side.
   const hatch = { x: ((violated.x + along.x) * HATCH.length) / Math.SQRT2, y: ((violated.y + along.y) * HATCH.length) / Math.SQRT2 }
   let marks = ''
   for (let t = HATCH.spacing / 2; t < length; t += HATCH.spacing) {
     marks += `M${round(from.x + along.x * t)} ${round(from.y + along.y * t)}l${round(hatch.x)} ${round(hatch.y)}`
   }
-  // Near the end of the line, on its feasible side so it does not sit on the hatches.
-  const label = plus(plus(to, along, -8), violated, -10)
-  const anchor = Math.abs(violated.x) > 0.5 ? (violated.x > 0 ? 'end' : 'start') : along.x > 0 ? 'end' : 'start'
+  return marks
+}
+
+interface Box {
+  left: number
+  right: number
+  top: number
+  bottom: number
+}
+
+type Anchor = 'start' | 'end'
+
+/**
+ * Near the end of the line, on its feasible side and written away from the hatches. Always inside the plot: when the
+ * text would run out of it, it is written towards the middle instead. The box assumes the 10px monospace font.
+ */
+function labelSpot(end: Point, start: Point, violated: Point, symbol: string): { at: Point; anchor: Anchor; box: Box } {
+  const length = Math.hypot(end.x - start.x, end.y - start.y)
+  const along = { x: (end.x - start.x) / length, y: (end.y - start.y) / length }
+  const near = plus(plus(end, along, -8), violated, -10)
+  const at = { x: Math.min(Math.max(near.x, 2), SIZE - 2), y: Math.min(Math.max(near.y, 7), SIZE - 7) }
+  // On a steep line the text runs away from the hatches, on a flat one back along the line from its end.
+  // Anchored at its 'end' the text is written leftwards from `at`, at its 'start' rightwards.
+  let leftwards = along.x > 0
+  if (Math.abs(violated.x) > 0.5) leftwards = violated.x > 0
+  let anchor: Anchor = 'start'
+  if (leftwards) anchor = 'end'
+  if (!inside(labelBox(at, anchor, symbol))) {
+    anchor = 'start'
+    if (at.x > SIZE / 2) anchor = 'end'
+  }
+  return { at, anchor, box: labelBox(at, anchor, symbol) }
+}
+
+function labelBox(at: Point, anchor: Anchor, symbol: string): Box {
+  const width = symbol.length * 6 + 4
+  let left = at.x
+  if (anchor === 'end') left = at.x - width
+  return { left, right: left + width, top: at.y - 7, bottom: at.y + 7 }
+}
+
+function inside(box: Box): boolean {
+  return box.left >= 0 && box.top >= 0 && box.right <= SIZE && box.bottom <= SIZE
+}
+
+function overlap(a: Box, b: Box): boolean {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+}
+
+function lineClass(line: PlaneLine, step: Step | null): string {
   const symbol = line.variable.symbol
-  return svg(
-    'g',
-    {
-      class: classes(
-        'plane-line',
-        step?.violated_row_basic_var?.symbol === symbol && 'is-violated',
-        step?.entering.symbol === symbol && 'is-entering',
-        step?.leaving.symbol === symbol && 'is-leaving',
-      ),
-    },
-    [
-      title(`${line.label} (${symbol} = 0 on this line)`),
-      svg('line', endpoints(from, to)),
-      svg('path', { class: 'plane-hatch', d: marks }),
-      svg('text', { ...xy(label), 'text-anchor': anchor, 'dominant-baseline': 'middle' }, [`${symbol} = 0`]),
-    ],
+  return classes(
+    'plane-line',
+    step?.violated_row_basic_var?.symbol === symbol && 'is-violated',
+    step?.entering.symbol === symbol && 'is-entering',
+    step?.leaving.symbol === symbol && 'is-leaving',
   )
 }
 
