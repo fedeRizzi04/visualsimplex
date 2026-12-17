@@ -33,7 +33,7 @@ jobs:
         with:
           enable-cache: true
 
-      - name: Run tests
+      - name: Run backend tests
         run: |
           uv sync --locked --dev
           uv run pytest --cov --cov-report=json:coverage.json
@@ -47,6 +47,10 @@ jobs:
 
       - name: Install frontend dependencies
         run: npm ci
+        working-directory: web
+
+      - name: Run frontend tests
+        run: npm test
         working-directory: web
 
       # Builds both wheels, type-checks the frontend and bundles it. Because the wheels are rebuilt here, a deploy

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { levelLine, planeScene, samePoint, type PlaneLine, type PlaneScene, type Point } from './plane'
-import type { ConstraintSense, Fraction, OptimizationSense, Report, Tableau, Variable } from './types'
+import { levelLine, planeScene, samePoint, type PlaneLine, type PlaneScene, type Point } from '../src/model/plane'
+import type { ConstraintSense, Fraction, OptimizationSense, Report, Tableau, Variable } from '../src/model/types'
 
 // The runs below are transcribed from reports the bridge produces, keeping only what the plane view reads. A tableau
 // is written row by row as basic variable → [value, ...coefficients over x1, x2, sl0, sl1, ...]; the coefficients are
