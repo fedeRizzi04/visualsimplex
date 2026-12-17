@@ -263,10 +263,13 @@ class Tableau:
         widths = tuple(max(len(str(var)), *(len(str(row.coefficients[i])) for row in self._rows), len(str(self._reduced_cost_coefficients[i]))) for i, var in enumerate(self._variables))
         header = f"{'':>{rhs_width}} | " + "  ".join(f"{var!s:>{width}}" for var, width in zip(self._variables, widths))
         objective = f"{objective_coefficient!s:>{rhs_width}} | " + "  ".join(f"{coefficient!s:>{width}}" for coefficient, width in zip(self._reduced_cost_coefficients, widths))
+        # Splits the objective row from the constraint rows, crossing the rhs column bar at the same position.
+        separator = "-" * (rhs_width + 1) + "+" + "-" * (len(objective) - rhs_width - 2)
         basis = ", ".join(f"{var} = {self.get_value_for_basic_var(var)}" for var in self.basic_variables)
         return "\n".join((
             header,
             objective,
+            separator,
             *(row.format(rhs_width, widths) for row in self._rows),
             f"Basis: {basis}",
             f"Objective value: {self.objective_value}",

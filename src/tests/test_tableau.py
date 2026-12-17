@@ -167,6 +167,7 @@ def test_lp_problem_to_tableau_integration_preserves_variable_and_constraint_ali
     assert str(tableau) == (
         "    |    x1  x2  sl0  sl1\n"
         "7/2 | -10/3  -3    0    0\n"
+        "----+--------------------\n"
         "400 |     1   1    1    0\n"
         "  5 |     2   1    0    1\n"
         "Basis: sl0 = 400, sl1 = 5\n"
@@ -175,6 +176,7 @@ def test_lp_problem_to_tableau_integration_preserves_variable_and_constraint_ali
     assert str(Tableau.from_canonical_form(canonical_problem)) == (
         "    |    x1  x2  sl0  sl1\n"
         "  0 | -10/3  -3    0    0\n"
+        "----+--------------------\n"
         "400 |     1   1    1    0\n"
         "  5 |     2   1    0    1\n"
         "Basis: sl0 = 400, sl1 = 5\n"
