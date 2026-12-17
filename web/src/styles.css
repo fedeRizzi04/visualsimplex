@@ -68,6 +68,26 @@ body {
   letter-spacing: -0.01em;
 }
 
+.site-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap);
+}
+
+.source-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  text-decoration: none;
+}
+
+.source-link:hover {
+  color: var(--text);
+}
+
 .site-header p,
 .site-footer p {
   margin: 0.35rem 0 0;
