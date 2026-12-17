@@ -1,6 +1,7 @@
+from collections.abc import Sequence
 from fractions import Fraction
 from typing import Any
-from visualsimplex import EnteringCandidate, InitializationPivotStep, LeavingCandidate, OptimizationSense, PivotStep, SimplexReport, Tableau, TableauRow, Variable
+from visualsimplex import Constraint, EnteringCandidate, InitializationPivotStep, LeavingCandidate, OptimizationSense, PivotStep, SimplexReport, Tableau, TableauRow, Variable, VarKind
 
 Json = dict[str, Any]
 
@@ -95,11 +96,38 @@ def encode_step(step : PivotStep, phase : str, opt_sense : OptimizationSense) ->
     }
 
 
+def encode_problem_constraint(constraint : Constraint, canonical_constraint : Constraint, variables : Sequence[Variable]) -> Json:
+    '''Encode a constraint as the user wrote it, together with the slack the canonical form gave it.
+
+    The slack is taken by kind from the canonical constraint at the same position rather than guessed from its name:
+    it is zero exactly on the constraint's line, which is what lets a client tell which lines a basic solution lies on.
+    A ">=" constraint is flipped to "<=" before getting its slack, so every constraint has one of kind SLACK.
+    '''
+    slack = next(term.var for term in canonical_constraint.expr if term.var.kind is VarKind.SLACK)
+    return {
+        'coefficients': [encode_fraction(constraint.expr.coefficient_of(variable)) for variable in variables],
+        'sense': constraint.sense.value,
+        'rhs': encode_fraction(constraint.rhs),
+        'slack': encode_variable(slack),
+    }
+
+
 def encode_report(report : SimplexReport) -> Json:
-    '''Encode a complete run: the starting tableau, every pivot in execution order and the final outcome.'''
+    '''Encode a complete run: the problem, the starting tableau, every pivot in execution order and the final outcome.
+
+    The original problem is also given in structured form, its coefficient lists aligned with `original_variables`.
+    These follow the natural order the tableau uses for its columns, not the order in which they were declared: the
+    library keeps no public record of the latter, and agreeing with the tableau is what a client needs anyway.
+    A variable missing from an expression gets a 0, so every list has one entry per variable.
+    '''
     opt_sense = report.original_problem.opt_sense()
+    original_variables = sorted(set(report.original_problem.get_variables()))
     return {
         'problem': str(report.original_problem),
+        'original_variables': [encode_variable(variable) for variable in original_variables],
+        'objective': [encode_fraction(report.original_problem.objective.expr.coefficient_of(variable)) for variable in original_variables],
+        'constraints': [encode_problem_constraint(constraint, canonical_constraint, original_variables)
+                        for constraint, canonical_constraint in zip(report.original_problem, report.canonical_problem.problem)],
         'canonical_problem': str(report.canonical_problem.problem),
         'sense': opt_sense.value,
         'initial_tableau': encode_tableau(report.initial_tableau, opt_sense),

@@ -105,3 +105,19 @@ def test_encode_report_records_the_candidates_of_every_step():
     assert [candidate['var']['symbol'] for candidate in step['leaving_candidates']] == ['sl0', 'sl1']
     assert step['leaving']['symbol'] in [candidate['var']['symbol'] for candidate in step['leaving_candidates']]
     assert step['violated_row_basic_var'] is None
+
+
+def test_encode_report_carries_the_problem_as_the_user_wrote_it_with_the_slack_of_each_constraint():
+    '''Coefficients follow the natural order of the tableau even when the variables were declared in another one, a
+    zero coefficient keeps its place, and a ">=" constraint is reported unflipped though its slack comes from the flip.'''
+    lp_problem = (LPProblem.builder("max").add_variable("y", 0).add_variable("x", 3)
+                  .add_constraint((0, 1), ">=", 1).add_constraint((1, 2), "<=", 4).build())
+
+    encoded = encode_report(SimplexAlgorithm().solve_inequality_form(lp_problem))
+
+    assert [variable['symbol'] for variable in encoded['original_variables']] == ['x', 'y']
+    assert [coefficient['text'] for coefficient in encoded['objective']] == ['3', '0']
+    at_least, at_most = encoded['constraints']
+    assert ([coefficient['text'] for coefficient in at_least['coefficients']], at_least['sense'], at_least['rhs']['text']) == (['1', '0'], '>=', '1')
+    assert ([coefficient['text'] for coefficient in at_most['coefficients']], at_most['sense'], at_most['rhs']['text']) == (['2', '1'], '<=', '4')
+    assert (at_least['slack'], at_most['slack']) == ({'symbol': 'sl0', 'kind': 'slack'}, {'symbol': 'sl1', 'kind': 'slack'})

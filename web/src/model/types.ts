@@ -82,8 +82,24 @@ export interface Step {
 
 export type Status = 'optimal' | 'unbounded' | 'infeasible' | 'cycling'
 
+export interface ProblemConstraint {
+  /** Aligned with Report.original_variables. */
+  coefficients: Fraction[]
+  /** The sense, coefficients and rhs are the user's own, before any ">=" is flipped. */
+  sense: ConstraintSense
+  rhs: Fraction
+  /** The canonical-form slack of this constraint: it is zero exactly on the constraint's line. */
+  slack: Variable
+}
+
 export interface Report {
   problem: string
+  /** The variables of the problem the user wrote, in the natural order the tableau columns follow (which may differ
+   * from the form's column order once variables are renamed). */
+  original_variables: Variable[]
+  /** Objective coefficients as the user wrote them (not negated for a max), aligned with original_variables. */
+  objective: Fraction[]
+  constraints: ProblemConstraint[]
   canonical_problem: string
   /** Sense of the problem the user wrote, which is what `original_objective_value` is expressed in. */
   sense: OptimizationSense
